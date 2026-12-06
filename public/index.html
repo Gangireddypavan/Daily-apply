@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today's jobs · DailyApply</title>
+<meta name="description" content="My daily feed of fresh AI, full-stack, web, data and software jobs in India and remote.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="index.html">
+      <span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-8 4 16 3-8h2"/></svg></span>
+      <b>DailyApply</b>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html" aria-current="page">Today's jobs</a>
+      <a href="match.html">Role Matcher</a>
+      <a href="companies.html">Companies</a>
+    </nav>
+    <div class="updated" id="updated"><span class="dot"></span><span>Loading jobs…</span></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1 id="hello">Good morning.</h1>
+  <p class="lede">AI, full-stack, web, data and software roles · India + remote · straight from company job boards</p>
+
+  <div class="stats">
+    <div class="card stat"><div class="label">New today</div><b id="s-new">–</b></div>
+    <div class="card stat"><div class="label">Applied today</div><b id="s-today" class="blue">0</b></div>
+    <div class="card stat"><div class="label">This week</div><b id="s-week">0</b></div>
+    <div class="card stat"><div class="label">Saved for later</div><b id="s-saved">0</b></div>
+  </div>
+
+  <div class="cols">
+    <aside class="card filters" aria-label="Filters">
+      <h2 class="label">Role types</h2>
+      <div id="f-roles"></div>
+
+      <h2 class="label">Location</h2>
+      <div class="chips" id="f-region"></div>
+      <label for="f-city" class="small" style="display:block;margin-top:12px">City (optional)</label>
+      <select id="f-city" style="margin-top:6px"></select>
+
+      <h2 class="label">Experience</h2>
+      <div class="grid2" id="f-level"></div>
+      <p class="small" style="margin:8px 0 0">"Not stated" jobs often take freshers too. Senior is off by default.</p>
+
+      <h2 class="label">Posted</h2>
+      <div class="seg" id="f-age"></div>
+
+      <p style="margin:18px 0 0"><button type="button" class="link-btn" id="f-reset">Reset filters</button></p>
+    </aside>
+
+    <section class="feed" aria-label="Jobs">
+      <div class="bar">
+        <div class="card tabs" role="tablist" id="tabs"></div>
+        <label class="card search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <span class="sr-only">Search jobs</span>
+          <input type="search" id="q" placeholder="Search title, company or skill (e.g. React, Python)">
+        </label>
+        <button type="button" class="btn-line" data-add-open="1">+ Add a job</button>
+      </div>
+      <div id="add-box"></div>
+      <div class="list" id="list"></div>
+      <button type="button" class="btn-line more" id="more" hidden>Show more jobs</button>
+      <p class="small" id="csv-row" hidden style="text-align:center;margin-top:14px"><button type="button" class="link-btn" id="csv">Download my applied list (CSV)</button></p>
+    </section>
+
+    <aside class="side" aria-label="Helpers">
+      <div class="card panel">
+        <div class="row">
+          <h2>Today's goal</h2>
+          <span class="small"><span id="g-done">0</span> of <button type="button" class="link-btn" id="g-edit" title="Change daily goal"><span id="g-total">10</span></button></span>
+        </div>
+        <div class="meter"><i id="g-bar" style="width:0%"></i></div>
+        <p class="small" style="margin:10px 0 0">Apply early: fresh jobs get the fewest applicants.</p>
+      </div>
+
+      <div class="card panel">
+        <h2>Search other job sites</h2>
+        <p class="small" style="margin:4px 0 10px">One click opens their search, set to your role, place and level.</p>
+        <label for="x-role" class="sr-only">Role to search for</label>
+        <select id="x-role"></select>
+        <p class="small" id="x-where" style="margin:8px 0 0"></p>
+        <div class="site-links" id="x-links"></div>
+        <p class="small" style="margin:10px 0 0">Found one you like? <button type="button" class="link-btn" data-add-open="1">Add it here</button> to track it.</p>
+      </div>
+
+      <div class="card panel">
+        <div class="row">
+          <h2>Apply kit</h2>
+          <button type="button" class="link-btn" id="k-edit">Edit</button>
+        </div>
+        <p class="small" style="margin:4px 0 0">Copy these into application forms in one click. Saved only in this browser.</p>
+        <div id="kit"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

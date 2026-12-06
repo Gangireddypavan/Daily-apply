@@ -1,0 +1,326 @@
+// DailyApply — Today's jobs page.
+// Loads jobs.json (written each morning by scripts/fetch-jobs.mjs) and keeps your
+// Saved / Applied / Skipped lists, filters and Apply kit in this browser's localStorage.
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  const ROLES = ["AI / ML", "Full-stack", "Web development", "Data", "Software developer"];
+  const REGIONS = [["india", "India"], ["remote-india", "Remote (India)"], ["remote-global", "Remote (Global)"]];
+  const LEVELS = ["Intern", "Junior", "Mid / not stated", "Senior"];
+  const AGES = [[1, "24h"], [3, "3d"], [7, "7d"], [30, "30d"], [0, "All"]];
+  const PAGE = 40;
+  // Default = fresher / 0–2 yrs: interns, junior roles, and roles that don't state a level. Senior is off.
+  const DEFAULT_FILTERS = { roles: ROLES.slice(), regions: REGIONS.map((r) => r[0]), city: "", levels: ["Intern", "Junior", "Mid / not stated"], age: 0 };
+  const DEFAULT_KIT = {
+    name: "", email: "", phone: "", linkedin: "", github: "", portfolio: "",
+    intro: "Hi, I'm [Your name], a developer who builds with React, Node.js and Python. I'd love to join [Company] as a [Role]. My recent work: [portfolio link].",
+  };
+  const KIT_FIELDS = [["name", "Name"], ["email", "Email"], ["phone", "Phone"], ["linkedin", "LinkedIn"], ["github", "GitHub"], ["portfolio", "Portfolio"]];
+
+  // Same city names the collector uses (scripts/fetch-jobs.mjs)
+  const CITIES = ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Chennai", "Gurugram", "Noida", "Delhi NCR", "Ahmedabad", "Kolkata", "Jaipur",
+    "Kochi", "Thiruvananthapuram", "Coimbatore", "Mysuru", "Mangaluru", "Chandigarh", "Indore", "Bhopal", "Bhubaneswar", "Nagpur",
+    "Visakhapatnam", "Vijayawada", "Lucknow", "Vadodara", "Surat", "Goa", "Dehradun", "Nashik", "Madurai", "Patna", "Ranchi",
+    "Guwahati", "Raipur", "Kanpur", "Varanasi", "Udaipur", "Hubballi"];
+
+  // ---------- "Search other job sites" links (Naukri, Foundit, Wellfound, Internshala, LinkedIn) ----------
+  // These sites don't offer a free job feed and don't allow automated copying, so we link to their own search pages.
+  const ROLE_SEARCH = {
+    "AI / ML": { kw: "machine learning engineer", naukri: "machine-learning-engineer", wf: "machine-learning-engineer", is: "machine-learning" },
+    "Full-stack": { kw: "full stack developer", naukri: "full-stack-developer", wf: "full-stack-engineer", is: "full-stack-development" },
+    "Web development": { kw: "web developer", naukri: "web-developer", wf: "frontend-engineer", is: "web-development" },
+    "Data": { kw: "data analyst", naukri: "data-analyst", wf: "data-analyst", is: "data-science" },
+    "Software developer": { kw: "software engineer", naukri: "software-engineer", wf: "software-engineer", is: "software-development" },
+  };
+  const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+  const NAUKRI_CITY = { Bengaluru: "bangalore", Gurugram: "gurgaon", "Delhi NCR": "delhi-ncr", Mysuru: "mysore", Mangaluru: "mangalore", Hubballi: "hubli" };
+  const INTERNSHALA_CITY = { Bengaluru: "bangalore", Gurugram: "gurgaon", "Delhi NCR": "delhi", Mysuru: "mysore", Mangaluru: "mangalore", Hubballi: "hubli" };
+  const FOUNDIT_CITY = { Bengaluru: "Bangalore", Gurugram: "Gurgaon", "Delhi NCR": "Delhi", Mysuru: "Mysore", Mangaluru: "Mangalore" };
+  const WELLFOUND_CITY = { Bengaluru: "bangalore", Hyderabad: "hyderabad", Gurugram: "gurgaon", Noida: "noida", "Delhi NCR": "new-delhi", Pune: "pune",
+    Mumbai: "mumbai", Kochi: "kochi", Ahmedabad: "ahmedabad", Jaipur: "jaipur", Coimbatore: "coimbatore", Indore: "indore",
+    Chandigarh: "chandigarh", Thiruvananthapuram: "thiruvananthapuram", Bhubaneswar: "bhubaneswar" };
+
+  function siteLinks(role, where, fresher) {
+    const r = ROLE_SEARCH[role] || ROLE_SEARCH["Software developer"];
+    const q = encodeURIComponent;
+    const remote = where === "remote", city = remote || where === "india" ? "" : where;
+    const nk = city ? `https://www.naukri.com/${r.naukri}-jobs-in-${NAUKRI_CITY[city] || slug(city)}` : `https://www.naukri.com/${r.naukri}-jobs`;
+    const nkq = [fresher ? "experience=0" : "", remote ? "wfhType=2" : ""].filter(Boolean).join("&");
+    const fd = `https://www.foundit.in/srp/results?query=${q(r.kw)}&locations=${q(remote ? "Remote" : city ? FOUNDIT_CITY[city] || city : "India")}${fresher ? "&experienceRanges=0~2" : ""}`;
+    const wf = remote ? `https://wellfound.com/role/r/${r.wf}` : `https://wellfound.com/role/l/${r.wf}/${(city && WELLFOUND_CITY[city]) || "india"}`;
+    const isCity = INTERNSHALA_CITY[city] || slug(city);
+    const isJobs = remote ? `https://internshala.com/jobs/${r.is}-jobs-in-work-from-home/` : city ? `https://internshala.com/jobs/${r.is}-jobs-in-${isCity}/` : `https://internshala.com/jobs/${r.is}-jobs/`;
+    const isIntern = remote ? `https://internshala.com/internships/work-from-home-${r.is}-internships/` : city ? `https://internshala.com/internships/${r.is}-internship-in-${isCity}/` : `https://internshala.com/internships/${r.is}-internship/`;
+    const li = `https://www.linkedin.com/jobs/search/?keywords=${q(r.kw)}&location=${q(city ? city + ", India" : "India")}${remote ? "&f_WT=2" : ""}${fresher ? "&f_E=1%2C2" : ""}&f_TPR=r604800`;
+    return [
+      ["Naukri", nk + (nkq ? "?" + nkq : ""), "jobs"],
+      ["Foundit", fd, "jobs"],
+      ["Wellfound", wf, city && !WELLFOUND_CITY[city] ? "all India" : "startups"],
+      ["Internshala", isJobs, "jobs"],
+      ["Internshala", isIntern, "internships"],
+      ["LinkedIn", li, "last 7 days"],
+    ];
+  }
+
+  let feed = [];                                // jobs from jobs.json
+  let manual = load("da-manual", []);           // jobs you added yourself (from Naukri, Internshala…)
+  let jobs = [];                                // feed + manual
+  const mergeJobs = () => { jobs = manual.concat(feed); };
+  let status = load("da-status", {});           // { jobId: { s: "applied"|"saved"|"skipped", at: ISO, job: {t,c,url,place} } }
+  let filters = Object.assign(JSON.parse(JSON.stringify(DEFAULT_FILTERS)), load("da-filters", {}));
+  let kit = Object.assign({}, DEFAULT_KIT, load("da-kit", {}));
+  let goal = load("da-goal", 10);
+  let tab = "new", query = "", shown = PAGE, editingKit = false;
+
+  // Role Matcher links here with ?roles=Data,AI%20%2F%20ML to pre-pick roles
+  const qsRoles = new URLSearchParams(location.search).get("roles");
+  if (qsRoles) { const r = qsRoles.split(",").filter((x) => ROLES.includes(x)); if (r.length) filters.roles = r; }
+
+  // ---------- helpers ----------
+  const dateOf = (j) => new Date(j.posted || j.seen);
+  const ageDays = (j) => (Date.now() - dateOf(j)) / 864e5;
+  function ago(j) {
+    const h = (Date.now() - dateOf(j)) / 36e5;
+    if (h < 1) return "just now";
+    if (h < 24) return Math.round(h) + "h ago";
+    const d = Math.round(h / 24);
+    return d === 1 ? "yesterday" : d < 30 ? d + " days ago" : Math.round(d / 30) + " mo ago";
+  }
+  const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const startOfWeek = () => { const d = startOfDay(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+  const appliedSince = (t) => Object.values(status).filter((x) => x.s === "applied" && new Date(x.at) >= t).length;
+
+  function setStatus(id, s) {
+    if (!s) delete status[id];
+    else {
+      const j = jobs.find((x) => x.id === id) || (status[id] && status[id].job) || {};
+      status[id] = { s, at: new Date().toISOString(), job: { t: j.t, c: j.c, url: j.url, place: j.place } };
+    }
+    save("da-status", status);
+    render();
+  }
+
+  function passesFilters(j) {
+    if (j.manual) return !query || (j.t + " " + j.c).toLowerCase().includes(query);   // your own jobs always show
+    if (!filters.roles.includes(j.role)) return false;
+    if (!filters.regions.includes(j.region)) return false;
+    if (filters.city && j.city !== filters.city) return false;
+    if (!filters.levels.includes(j.lvl)) return false;
+    if (filters.age && ageDays(j) > filters.age) return false;
+    if (query) {
+      const hay = (j.t + " " + j.c + " " + j.place + " " + j.role).toLowerCase();
+      if (!query.split(/\s+/).every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  }
+
+  // ---------- filters UI ----------
+  function renderFilters() {
+    const base = jobs.filter((j) => !status[j.id] || tab !== "new");
+    $("f-roles").innerHTML = ROLES.map((r) => `<label class="check"><input type="checkbox" data-role="${esc(r)}" aria-label="${esc(r)}" ${filters.roles.includes(r) ? "checked" : ""}><span>${esc(r)}</span><span class="count">${base.filter((j) => j.role === r).length}</span></label>`).join("");
+    $("f-region").innerHTML = REGIONS.map(([k, v]) => `<button type="button" class="chip" data-region="${k}" aria-pressed="${filters.regions.includes(k)}">${v}</button>`).join("");
+    const perCity = {}; feed.forEach((j) => { if (j.city) perCity[j.city] = (perCity[j.city] || 0) + 1; });
+    const cities = CITIES.slice().sort((a, b) => (perCity[b] || 0) - (perCity[a] || 0) || a.localeCompare(b));
+    $("f-city").innerHTML = `<option value="">Any city</option>` + cities.map((c) => `<option value="${esc(c)}" ${c === filters.city ? "selected" : ""}>${esc(c)} (${perCity[c] || 0})</option>`).join("");
+    $("f-level").innerHTML = LEVELS.map((l) => `<button type="button" class="opt" data-level="${esc(l)}" aria-pressed="${filters.levels.includes(l)}">${esc(l)}</button>`).join("");
+    $("f-age").innerHTML = AGES.map(([d, l]) => `<button type="button" data-age="${d}" aria-pressed="${filters.age === d}">${l}</button>`).join("");
+    renderSites();
+  }
+
+  // ---------- other job sites panel ----------
+  function renderSites() {
+    const sel = $("x-role");
+    const role = sel.value && ROLE_SEARCH[sel.value] ? sel.value : (filters.roles[0] || "Software developer");
+    sel.innerHTML = ROLES.map((r) => `<option ${r === role ? "selected" : ""}>${esc(r)}</option>`).join("");
+    const onlyRemote = filters.regions.length && filters.regions.every((r) => r !== "india");
+    const where = filters.city || (onlyRemote ? "remote" : "india");
+    const fresher = !filters.levels.includes("Senior");
+    $("x-where").textContent = `Searching: ${role} · ${where === "remote" ? "work from home" : where === "india" ? "all India" : where}${fresher ? " · fresher / 0–2 yrs" : ""}. Change it with the filters on the left.`;
+    $("x-links").innerHTML = siteLinks(role, where, fresher).map(([n, u, s]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <small>${s} ↗</small></a>`).join("");
+  }
+  $("x-role").addEventListener("change", renderSites);
+
+  // ---------- "Add a job I found" ----------
+  let addOpen = false;
+  function renderAdd() {
+    if (!addOpen) { $("add-box").innerHTML = ""; return; }
+    $("add-box").innerHTML = `<form class="card add-form" id="add-form">
+      <div class="full"><label for="a-url">Job link</label><input class="input" id="a-url" name="url" type="url" required placeholder="https://www.naukri.com/job-listings-…"></div>
+      <div><label for="a-t">Job title</label><input class="input" id="a-t" name="t" required placeholder="Frontend Developer"></div>
+      <div><label for="a-c">Company</label><input class="input" id="a-c" name="c" required placeholder="Company name"></div>
+      <div><label for="a-place">City or "Remote"</label><input class="input" id="a-place" name="place" list="a-cities" placeholder="Bengaluru"><datalist id="a-cities">${CITIES.concat("Remote").map((c) => `<option value="${esc(c)}">`).join("")}</datalist></div>
+      <div><label for="a-role">Role type</label><select id="a-role" name="role">${ROLES.map((r) => `<option>${esc(r)}</option>`).join("")}</select></div>
+      <div><label for="a-src">Found on</label><select id="a-src" name="src">${["Naukri", "Internshala", "Wellfound", "Foundit", "LinkedIn", "Company website", "Referral", "Other"].map((s) => `<option>${s}</option>`).join("")}</select></div>
+      <div><label for="a-st">Status</label><select id="a-st" name="st"><option value="applied">I applied</option><option value="saved">Save for later</option></select></div>
+      <div class="acts-row"><button class="btn" type="submit">Add job</button><button class="btn-line" type="button" id="add-cancel">Cancel</button></div>
+    </form>`;
+    $("a-url").focus();
+  }
+  document.addEventListener("submit", (e) => {
+    if (e.target.id !== "add-form") return;
+    e.preventDefault();
+    const fd = new FormData(e.target), now = new Date().toISOString();
+    const place = String(fd.get("place") || "").trim() || "India";
+    const j = {
+      id: "m" + Date.now().toString(36), manual: true, t: String(fd.get("t")).trim(), c: String(fd.get("c")).trim(),
+      url: String(fd.get("url")).trim(), place, city: CITIES.includes(place) ? place : "",
+      region: /remote|work from home/i.test(place) ? "remote-india" : "india",
+      role: String(fd.get("role")), lvl: "Added by you", src: String(fd.get("src")), posted: now, seen: now,
+    };
+    manual.unshift(j); save("da-manual", manual); mergeJobs();
+    addOpen = false; renderAdd();
+    tab = fd.get("st") === "saved" ? "saved" : "applied";
+    setStatus(j.id, fd.get("st") === "saved" ? "saved" : "applied");
+    renderFilters(); render();
+  });
+  function deleteManual(id) {
+    manual = manual.filter((j) => j.id !== id); save("da-manual", manual);
+    delete status[id]; save("da-status", status);
+    mergeJobs(); render();
+  }
+  const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : arr.concat(v));
+  function changed() { save("da-filters", { regions: filters.regions, city: filters.city, levels: filters.levels, age: filters.age, roles: filters.roles }); shown = PAGE; renderFilters(); render(); }
+
+  document.addEventListener("change", (e) => {
+    if (e.target.dataset.role) { filters.roles = toggle(filters.roles, e.target.dataset.role); changed(); }
+    if (e.target.id === "f-city") { filters.city = e.target.value; changed(); }
+  });
+
+  // ---------- main list ----------
+  function card(j) {
+    const st = status[j.id] && status[j.id].s;
+    const fresh = ageDays(j) < 2;
+    const left = !st ? `
+      <button type="button" class="icon-btn" data-act="skipped" data-id="${j.id}" aria-label="Skip ${esc(j.t)}" title="Skip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A505C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button type="button" class="icon-btn" data-act="saved" data-id="${j.id}" aria-label="Save ${esc(j.t)} for later" title="Save for later"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A505C" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>` : "";
+    const mid = st === "applied"
+      ? `<span class="done"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Applied ${esc(new Date(status[j.id].at).toLocaleDateString())}</span>`
+      : `<button type="button" class="btn-line" data-act="applied" data-id="${j.id}">Mark applied</button>
+         <a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener" data-open="${j.id}">Apply <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>`;
+    const undo = j.manual ? `<button type="button" class="btn-line" data-del="${j.id}" style="font-size:13px;color:#4A505C">Delete</button>`
+      : st ? `<button type="button" class="btn-line" data-act="" data-id="${j.id}" style="font-size:13px;color:#4A505C">Undo</button>` : "";
+    return `<article class="card job">
+      <div class="av" aria-hidden="true">${esc((j.c || "?").charAt(0).toUpperCase())}</div>
+      <div class="job-main">
+        <h3>${esc(j.t)}</h3>${fresh ? `<span class="new">NEW</span>` : ""}
+        <div class="sub">${esc(j.c)} · ${esc(j.place)}</div>
+        <div class="tags"><span class="tag role">${esc(j.role)}</span><span class="tag ${j.manual ? "mine" : ""}">${esc(j.lvl)}</span><span class="tag">${j.manual ? "added " + ago(j) : ago(j)} · via ${esc(j.src)}</span></div>
+      </div>
+      <div class="acts">${left}${mid}${undo}</div>
+    </article>`;
+  }
+
+  function render() {
+    const visible = jobs.filter(passesFilters);
+    const inTab = (j) => (tab === "new" ? !status[j.id] : status[j.id] && status[j.id].s === tab);
+    const count = (t) => visible.filter((j) => (t === "new" ? !status[j.id] : status[j.id] && status[j.id].s === t)).length;
+    $("tabs").innerHTML = [["new", "New"], ["saved", "Saved"], ["applied", "Applied"], ["skipped", "Skipped"]]
+      .map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l} <span>${count(k)}</span></button>`).join("");
+
+    const list = visible.filter(inTab);
+    // jobs you saved/applied that have since closed are no longer in jobs.json: still list them
+    const gone = tab === "new" ? [] : Object.entries(status).filter(([id, x]) => x.s === tab && !jobs.some((j) => j.id === id))
+      .map(([id, x]) => Object.assign({ id, role: "Closed or older", lvl: "–", src: "your list", posted: x.at }, x.job));
+    const all = list.concat(gone);
+
+    $("list").innerHTML = all.length ? all.slice(0, shown).map(card).join("")
+      : `<div class="card empty">${tab === "new" ? "No jobs match these filters. Try “All” under Posted, or turn on more role types." : "Nothing here yet. Jobs you save, apply to or skip show up in their own tab."}</div>`;
+    $("more").hidden = all.length <= shown;
+    $("csv-row").hidden = tab !== "applied" || !all.length;
+
+    const fresh = visible.filter((j) => ageDays(j) < 1).length;
+    $("s-new").textContent = fresh;
+    $("hello").textContent = `${greeting()}. ${visible.filter((j) => !status[j.id]).length} jobs waiting for you.`;
+    const today = appliedSince(startOfDay());
+    $("s-today").textContent = today;
+    $("s-week").textContent = appliedSince(startOfWeek());
+    $("s-saved").textContent = Object.values(status).filter((x) => x.s === "saved").length;
+    $("g-done").textContent = today;
+    $("g-total").textContent = goal;
+    $("g-bar").style.width = Math.min(100, (today / goal) * 100) + "%";
+  }
+  const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+
+  // ---------- Apply kit ----------
+  function renderKit() {
+    if (editingKit) {
+      $("kit").innerHTML = `<form class="kit-edit" id="kit-form">${KIT_FIELDS.map(([k, l]) => `<label for="kit-${k}">${l}</label><input class="input" id="kit-${k}" name="${k}" value="${esc(kit[k])}">`).join("")}
+        <label for="kit-intro">Short intro note</label><textarea class="input" id="kit-intro" name="intro">${esc(kit.intro)}</textarea>
+        <p style="margin:12px 0 0;display:flex;gap:8px"><button class="btn" type="submit">Save</button><button class="btn-line" type="button" id="kit-cancel">Cancel</button></p></form>`;
+      $("k-edit").hidden = true;
+      return;
+    }
+    $("k-edit").hidden = false;
+    const filled = KIT_FIELDS.filter(([k]) => kit[k]);
+    $("kit").innerHTML = `<div class="kit">${filled.length ? filled.map(([k, l]) => `<div class="kit-item"><div><div class="label">${l}</div><div class="v">${esc(kit[k])}</div></div><button type="button" class="copy" data-copy="${k}">Copy</button></div>`).join("")
+      : `<p class="small" style="margin:0">Add your name, email, LinkedIn, GitHub and portfolio with <b>Edit</b>.</p>`}</div>
+      <div class="note"><div class="row"><span class="label">Short intro note</span><button type="button" class="copy" data-copy="intro" style="height:30px">Copy</button></div><p>${esc(kit.intro)}</p></div>`;
+  }
+  $("k-edit").addEventListener("click", () => { editingKit = true; renderKit(); });
+  document.addEventListener("submit", (e) => {
+    if (e.target.id !== "kit-form") return;
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    for (const [k] of KIT_FIELDS) kit[k] = String(fd.get(k) || "").trim();
+    kit.intro = String(fd.get("intro") || "").trim();
+    save("da-kit", kit); editingKit = false; renderKit();
+  });
+  async function copyText(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = old), 1200);
+  }
+
+  // ---------- clicks ----------
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button, a");
+    if (!b) return;
+    if (b.dataset.act !== undefined && b.dataset.id) setStatus(b.dataset.id, b.dataset.act);
+    else if (b.dataset.tab) { tab = b.dataset.tab; shown = PAGE; renderFilters(); render(); }
+    else if (b.dataset.region) { filters.regions = toggle(filters.regions, b.dataset.region); changed(); }
+    else if (b.dataset.level) { filters.levels = toggle(filters.levels, b.dataset.level); changed(); }
+    else if (b.dataset.age !== undefined) { filters.age = +b.dataset.age; changed(); }
+    else if (b.dataset.copy) copyText(kit[b.dataset.copy] || "", b);
+    else if (b.id === "kit-cancel") { editingKit = false; renderKit(); }
+    else if (b.dataset.addOpen) { addOpen = true; renderAdd(); $("add-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    else if (b.id === "add-cancel") { addOpen = false; renderAdd(); }
+    else if (b.dataset.del) { if (confirm("Delete this job you added?")) deleteManual(b.dataset.del); }
+    else if (b.id === "more") { shown += PAGE; render(); }
+    else if (b.id === "f-reset") { filters = JSON.parse(JSON.stringify(DEFAULT_FILTERS)); changed(); }
+    else if (b.id === "g-edit") {
+      const v = parseInt(prompt("How many applications a day is your goal?", goal), 10);
+      if (v > 0 && v < 500) { goal = v; save("da-goal", goal); render(); }
+    } else if (b.id === "csv") downloadCSV();
+  });
+  let qTimer;
+  $("q").addEventListener("input", (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); shown = PAGE; render(); }, 150); });
+
+  function downloadCSV() {
+    const rows = [["Applied on", "Title", "Company", "Location", "Link"]];
+    Object.values(status).filter((x) => x.s === "applied").sort((a, b) => b.at.localeCompare(a.at))
+      .forEach((x) => rows.push([x.at.slice(0, 10), x.job.t, x.job.c, x.job.place, x.job.url]));
+    const csv = rows.map((r) => r.map((v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "my-applications.csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- start ----------
+  renderKit();
+  fetch("jobs.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+    feed = d.jobs || []; mergeJobs();
+    const up = new Date(d.updated), hours = (Date.now() - up) / 36e5;
+    const n = (d.companies || []).filter((c) => c.ok).length;
+    $("updated").innerHTML = `<span class="dot ${hours > 36 ? "old" : ""}"></span><span>Updated ${esc(up.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · from ${n} companies</span>`;
+    renderFilters(); render();
+  }).catch(() => {
+    $("updated").innerHTML = `<span class="dot old"></span><span>Couldn't load jobs.json</span>`;
+    mergeJobs(); renderFilters();
+    $("list").innerHTML = `<div class="card empty">No job list yet. Run <code>node scripts/fetch-jobs.mjs</code> to create <code>public/jobs.json</code>, then reload.</div>`;
+  });
+})();

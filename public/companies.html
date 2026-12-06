@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companies · DailyApply</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="index.html">
+      <span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-8 4 16 3-8h2"/></svg></span>
+      <b>DailyApply</b>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html">Today's jobs</a>
+      <a href="match.html">Role Matcher</a>
+      <a href="companies.html" aria-current="page">Companies</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap page-narrow">
+  <h1>Companies I collect jobs from</h1>
+  <p class="lede" id="sum">Loading…</p>
+
+  <section class="card panel" style="margin-top:20px">
+    <h2>Add a company</h2>
+    <ol class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
+      <li>Open the company's careers page and click a job. Look at the web address:
+        <br><code>job-boards.greenhouse.io/<b>name</b></code> · <code>jobs.lever.co/<b>name</b></code> · <code>jobs.ashbyhq.com/<b>name</b></code> · <code>jobs.smartrecruiters.com/<b>Name</b></code> · <code><b>name</b>.keka.com/careers</code></li>
+      <li>Add one line to <code>data/companies.json</code>, for example <code>{"name": "Acme", "ats": "greenhouse", "slug": "acme"}</code>. The <code>ats</code> is one of <code>greenhouse</code>, <code>lever</code>, <code>ashby</code>, <code>smartrecruiters</code>, <code>keka</code>.</li>
+      <li>The next morning's run picks it up (or run <code>node scripts/fetch-jobs.mjs</code> yourself).</li>
+    </ol>
+  </section>
+
+  <div class="card table-box">
+    <table>
+      <thead><tr><th>Company</th><th>Job board</th><th>Open jobs</th><th>Matching you</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="4" class="small">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+<script>
+(function () {
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka" };
+  fetch("jobs.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => {
+    const cos = d.companies || [];
+    const ok = cos.filter((c) => c.ok);
+    document.getElementById("sum").textContent = `${cos.length} companies · ${d.jobs.length} jobs match your roles and places right now · last checked ${new Date(d.updated).toLocaleString()}`;
+    document.getElementById("rows").innerHTML = cos.map((c) => `<tr>
+      <td><a href="${esc(c.board)}" target="_blank" rel="noopener">${esc(c.name)}</a></td>
+      <td>${esc(ATS[c.ats] || c.ats)}</td>
+      <td>${c.ok ? c.total : `<span style="color:#C2410C">couldn't read (${esc(c.error)})</span>`}</td>
+      <td><b>${c.matched}</b></td></tr>`).join("");
+  }).catch(() => {
+    document.getElementById("sum").textContent = "No job list yet. Run node scripts/fetch-jobs.mjs first.";
+  });
+})();
+</script>
+</body>
+</html>

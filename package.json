@@ -1,0 +1,14 @@
+{
+  "name": "dailyapply",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My free daily feed of fresh tech jobs (AI, full-stack, web, data, software) in India and remote.",
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch-jobs.mjs",
+    "start": "node scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
