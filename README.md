@@ -6,12 +6,14 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 
 | Path | What it does |
 |---|---|
-| `public/index.html` + `app.js` | **Today's jobs.** Filters (role, location, 38 Indian cities, experience, date), New / Saved / Applied / Skipped tabs, search, Apply links, daily goal, Apply kit (copy your details in one click), CSV export of everything you applied to. Also **Search other job sites** (Naukri, Foundit, Wellfound, Internshala, LinkedIn: one click, set to your role, city and fresher level) and **+ Add a job** to track jobs you found anywhere else |
+| `public/index.html` + `app.js` | **Today's jobs.** Filters (role, location, 38 Indian cities, experience: the years each job asks for, read from its description, date), New / Saved / Applied / Skipped tabs, search, Apply links, daily goal, Apply kit (copy your details in one click), CSV export of everything you applied to. Also **Search other job sites** (Naukri, Foundit, Wellfound, Internshala, LinkedIn: one click, set to your role, city and fresher level) and **+ Add a job** to track jobs you found anywhere else |
 | `public/match.html` + `match.js` | **Role Matcher.** Drop your CV (PDF/DOCX) and get your 2 best-fit role types. The CV is read **in your browser** and never uploaded |
+| `public/resume.html` + `resume.js` | **Resume Check.** Drop your CV for a score out of 100 (what hiring systems can read, bullet strength, skills), bullets to rewrite, an optional job-description match %, and a ready-made AI review prompt to copy. Rules are based on the MIT-licensed [ResumeSkills](https://github.com/Paramchoudhary/ResumeSkills) checklists. Read **in your browser**, never uploaded |
+| `public/cv.js` | Shared by both CV pages: reads PDF/DOCX in the browser and spots skills |
 | `public/companies.html` | Which companies are checked, and how many matching jobs each has |
 | `public/jobs.json` | The job list (made by the script, refreshed daily) |
 | `data/companies.json` | **The list of companies to check.** Add more here |
-| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka), keeps matching roles and places, merges duplicate listings, writes `public/jobs.json` |
+| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday), keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
 | `scripts/serve.mjs` | Tiny local web server |
 | `.github/workflows/daily-jobs.yml` | Runs the collector every day at 7:00 AM India time and publishes the site |
 
@@ -60,6 +62,7 @@ Open a company's careers page and click any job. The web address tells you its j
 | `jobs.ashbyhq.com/acme/...` | `ashby` | `acme` |
 | `jobs.smartrecruiters.com/Acme/...` | `smartrecruiters` | `Acme` |
 | `acme.keka.com/careers/...` | `keka` | `acme` |
+| `acme.wd5.myworkdayjobs.com/AcmeCareers/...` | `workday` | `acme/wd5/AcmeCareers` |
 
 Add a line to `data/companies.json`:
 
@@ -71,7 +74,9 @@ The Companies page shows whether each one could be read.
 
 ## Getting more jobs per day
 
-The list has 166 companies (including 26 Indian startups on Keka): about 300 open matching jobs, but only a handful of brand-new ones each day. **The more India-hiring startups you add to `data/companies.json`, the more fresh jobs you get every morning.** See "Add more companies" above.
+The list has 211 companies, including Indian startups on Keka, Hyderabad startups (HighRadius, Zenoti, Minfy, Marut Drones, Perceptyne…) and 34 large employers on Workday. Only a handful of jobs are brand-new each day.
+
+Companies marked `"large": true` in `data/companies.json` (public companies, or roughly 3,000+ people, and every Workday one) are hidden when you pick **Company → Startups only** on the jobs page. Add that mark to any big company you add. **The more India-hiring startups you add to `data/companies.json`, the more fresh jobs you get every morning.** See "Add more companies" above.
 
 ## Why Naukri, Foundit, Wellfound, Internshala and LinkedIn are links, not collected
 

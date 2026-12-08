@@ -10,11 +10,13 @@
 
   const ROLES = ["AI / ML", "Full-stack", "Web development", "Data", "Software developer"];
   const REGIONS = [["india", "India"], ["remote-india", "Remote (India)"], ["remote-global", "Remote (Global)"]];
-  const LEVELS = ["Intern", "Junior", "Mid / not stated", "Senior"];
+  // Same lists as experience.js (the collector sets each job's level with it): keep them in step.
+  const LEVELS = ["Intern", "Fresher", "1–2 yrs", "3–4 yrs", "5+ yrs", "Not stated"];
+  const FRESHER_LEVELS = ["Intern", "Fresher", "1–2 yrs", "Not stated"];
   const AGES = [[1, "24h"], [3, "3d"], [7, "7d"], [30, "30d"], [0, "All"]];
   const PAGE = 40;
-  // Default = fresher / 0–2 yrs: interns, junior roles, and roles that don't state a level. Senior is off.
-  const DEFAULT_FILTERS = { roles: ROLES.slice(), regions: REGIONS.map((r) => r[0]), city: "", levels: ["Intern", "Junior", "Mid / not stated"], age: 0 };
+  // Default = fresher / 0–2 yrs: interns, freshers, 1–2 yrs, and jobs that don't say. Jobs asking 3+ years are off.
+  const DEFAULT_FILTERS = { roles: ROLES.slice(), regions: REGIONS.map((r) => r[0]), city: "", levels: FRESHER_LEVELS.slice(), age: 0, startups: false };
   const DEFAULT_KIT = {
     name: "", email: "", phone: "", linkedin: "", github: "", portfolio: "",
     intro: "Hi, I'm [Your name], a developer who builds with React, Node.js and Python. I'd love to join [Company] as a [Role]. My recent work: [portfolio link].",
@@ -67,11 +69,16 @@
   }
 
   let feed = [];                                // jobs from jobs.json
+  let closed = {};                              // { jobId: ISO date } jobs the company took down (from jobs.json)
+  let maxAgeDays = 90;
+  let large = new Set();                        // names of large companies (public or ~3,000+ people), from jobs.json
   let manual = load("da-manual", []);           // jobs you added yourself (from Naukri, Internshala…)
   let jobs = [];                                // feed + manual
   const mergeJobs = () => { jobs = manual.concat(feed); };
   let status = load("da-status", {});           // { jobId: { s: "applied"|"saved"|"skipped", at: ISO, job: {t,c,url,place} } }
   let filters = Object.assign(JSON.parse(JSON.stringify(DEFAULT_FILTERS)), load("da-filters", {}));
+  // saved before levels were read from descriptions ("Junior", "Mid / not stated", "Senior"): start from the defaults
+  if (!Array.isArray(filters.levels) || filters.levels.some((l) => !LEVELS.includes(l))) filters.levels = FRESHER_LEVELS.slice();
   let kit = Object.assign({}, DEFAULT_KIT, load("da-kit", {}));
   let goal = load("da-goal", 10);
   let tab = "new", query = "", shown = PAGE, editingKit = false;
@@ -101,6 +108,8 @@
     const d = Math.round(h / 24);
     return d === 1 ? "yesterday" : d < 30 ? d + " days ago" : Math.round(d / 30) + " mo ago";
   }
+  // "Asks 3–6 yrs" when the description says, else the level the title suggests
+  const levelTag = (j) => (j.manual ? j.lvl : j.yrs ? `Asks ${j.yrs} yrs` : j.lvl === "Not stated" ? "Years not stated" : j.lvl);
   const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const startOfWeek = () => { const d = startOfDay(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
   const appliedSince = (t) => Object.values(status).filter((x) => x.s === "applied" && new Date(x.at) >= t).length;
@@ -122,6 +131,7 @@
     if (filters.city && j.city !== filters.city) return false;
     if (anyLevel !== true && !filters.levels.includes(j.lvl)) return false;
     if (filters.age && ageDays(j) > filters.age) return false;
+    if (filters.startups && large.has(j.c)) return false;
     if (query) {
       const hay = (j.t + " " + j.c + " " + j.place + " " + j.role).toLowerCase();
       if (!query.split(/\s+/).every((w) => hay.includes(w))) return false;
@@ -132,12 +142,14 @@
   // ---------- filters UI ----------
   function renderFilters() {
     const base = jobs.filter((j) => !status[j.id] || tab !== "new");
-    $("f-roles").innerHTML = ROLES.map((r) => `<label class="check"><input type="checkbox" data-role="${esc(r)}" aria-label="${esc(r)}" ${filters.roles.includes(r) ? "checked" : ""}><span>${esc(r)}</span><span class="count">${base.filter((j) => j.role === r).length}</span></label>`).join("");
+    const allOn = ROLES.every((r) => filters.roles.includes(r));
+    $("f-roles").innerHTML = `<label class="check"><input type="checkbox" data-all-roles="1" aria-label="All role types" ${allOn ? "checked" : ""}><span><b>All</b></span><span class="count">${base.filter((j) => ROLES.includes(j.role)).length}</span></label>` + ROLES.map((r) => `<label class="check"><input type="checkbox" data-role="${esc(r)}" aria-label="${esc(r)}" ${filters.roles.includes(r) ? "checked" : ""}><span>${esc(r)}</span><span class="count">${base.filter((j) => j.role === r).length}</span></label>`).join("");
     $("f-region").innerHTML = REGIONS.map(([k, v]) => `<button type="button" class="chip" data-region="${k}" aria-pressed="${filters.regions.includes(k)}">${v}</button>`).join("");
     const perCity = {}; feed.forEach((j) => { if (j.city) perCity[j.city] = (perCity[j.city] || 0) + 1; });
     const cities = CITIES.slice().sort((a, b) => (perCity[b] || 0) - (perCity[a] || 0) || a.localeCompare(b));
     $("f-city").innerHTML = `<option value="">Any city</option>` + cities.map((c) => `<option value="${esc(c)}" ${c === filters.city ? "selected" : ""}>${esc(c)} (${perCity[c] || 0})</option>`).join("");
     $("f-level").innerHTML = LEVELS.map((l) => `<button type="button" class="opt" data-level="${esc(l)}" aria-pressed="${filters.levels.includes(l)}">${esc(l)}</button>`).join("");
+    $("f-kind").innerHTML = [["0", "All companies"], ["1", "Startups only"]].map(([v, l]) => `<button type="button" data-startups="${v}" aria-pressed="${filters.startups === (v === "1")}">${l}</button>`).join("");
     $("f-age").innerHTML = AGES.map(([d, l]) => `<button type="button" data-age="${d}" aria-pressed="${filters.age === d}">${l}</button>`).join("");
     renderSites();
   }
@@ -149,7 +161,7 @@
     sel.innerHTML = ROLES.map((r) => `<option ${r === role ? "selected" : ""}>${esc(r)}</option>`).join("");
     const onlyRemote = filters.regions.length && filters.regions.every((r) => r !== "india");
     const where = filters.city || (onlyRemote ? "remote" : "india");
-    const fresher = !filters.levels.includes("Senior");
+    const fresher = filters.levels.every((l) => FRESHER_LEVELS.includes(l));
     $("x-where").textContent = `Searching: ${role} · ${where === "remote" ? "work from home" : where === "india" ? "all India" : where}${fresher ? " · fresher / 0–2 yrs" : ""}. Change it with the filters on the left.`;
     $("x-links").innerHTML = siteLinks(role, where, fresher).map(([n, u, s]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <small>${s} ↗</small></a>`).join("");
   }
@@ -194,9 +206,10 @@
     mergeJobs(); render();
   }
   const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : arr.concat(v));
-  function changed() { save("da-filters", { regions: filters.regions, city: filters.city, levels: filters.levels, age: filters.age, roles: filters.roles }); shown = PAGE; renderFilters(); render(); }
+  function changed() { save("da-filters", { regions: filters.regions, city: filters.city, levels: filters.levels, age: filters.age, roles: filters.roles, startups: filters.startups }); shown = PAGE; renderFilters(); render(); }
 
   document.addEventListener("change", (e) => {
+    if (e.target.dataset.allRoles) { leaveMatcher(); filters.roles = e.target.checked ? ROLES.slice() : []; changed(); }
     if (e.target.dataset.role) { leaveMatcher(); filters.roles = toggle(filters.roles, e.target.dataset.role); changed(); }
     if (e.target.id === "f-city") { filters.city = e.target.value; changed(); }
   });
@@ -210,16 +223,22 @@
       <button type="button" class="icon-btn" data-act="saved" data-id="${j.id}" aria-label="Save ${esc(j.t)} for later" title="Save for later"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A505C" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>` : "";
     const mid = st === "applied"
       ? `<span class="done"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Applied ${esc(new Date(status[j.id].at).toLocaleDateString())}</span>`
+      : j.closedAt ? `<span class="closed-note">Applications closed</span>`
       : `<button type="button" class="btn-line" data-act="applied" data-id="${j.id}">Mark applied</button>
          <a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener" data-open="${j.id}">Apply <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>`;
     const undo = j.manual ? `<button type="button" class="btn-line" data-del="${j.id}" style="font-size:13px;color:#4A505C">Delete</button>`
-      : st ? `<button type="button" class="btn-line" data-act="" data-id="${j.id}" style="font-size:13px;color:#4A505C">Undo</button>` : "";
+      : st ? `<button type="button" class="btn-line" data-act="" data-id="${j.id}" style="font-size:13px;color:#4A505C">${j.gone ? "Remove" : "Undo"}</button>` : "";
+    // a saved/applied job that is no longer in today's list: closed by the company, or just older than the list keeps
+    const tags = j.gone
+      ? (j.closedAt ? `<span class="tag closed">Closed by the company ${esc(new Date(j.closedAt).toLocaleDateString())}</span>`
+        : `<span class="tag">No longer in today's list (may be older than ${maxAgeDays} days)</span>`) + `<span class="tag">${st === "applied" ? "applied" : "saved"} ${ago(j)}</span>`
+      : `<span class="tag role">${esc(j.role)}</span><span class="tag ${j.manual ? "mine" : FRESHER_LEVELS.includes(j.lvl) ? "" : "exp"}">${esc(levelTag(j))}</span><span class="tag">${j.manual ? "added " + ago(j) : ago(j)} · via ${esc(j.src)}</span>`;
     return `<article class="card job">
       <div class="av" aria-hidden="true">${esc((j.c || "?").charAt(0).toUpperCase())}</div>
       <div class="job-main">
         <h3>${esc(j.t)}</h3>${fresh ? `<span class="new">NEW</span>` : ""}
         <div class="sub">${esc(j.c)} · ${esc(j.place)}</div>
-        <div class="tags"><span class="tag role">${esc(j.role)}</span><span class="tag ${j.manual ? "mine" : ""}">${esc(j.lvl)}</span><span class="tag">${j.manual ? "added " + ago(j) : ago(j)} · via ${esc(j.src)}</span></div>
+        <div class="tags">${tags}</div>
       </div>
       <div class="acts">${left}${mid}${undo}</div>
     </article>`;
@@ -234,9 +253,8 @@
 
     const list = visible.filter(inTab);
     renderNotice();
-    // jobs you saved/applied that have since closed are no longer in jobs.json: still list them
-    const gone = tab === "new" ? [] : Object.entries(status).filter(([id, x]) => x.s === tab && !jobs.some((j) => j.id === id))
-      .map(([id, x]) => Object.assign({ id, role: "Closed or older", lvl: "–", src: "your list", posted: x.at }, x.job));
+    // jobs you saved/applied that are no longer in jobs.json: still list them, marked closed when the company took them down
+    const gone = tab === "new" ? [] : goneJobs(tab);
     const all = list.concat(gone);
 
     $("list").innerHTML = all.length ? all.slice(0, shown).map(card).join("")
@@ -255,14 +273,21 @@
     $("g-total").textContent = goal;
     $("g-bar").style.width = Math.min(100, (today / goal) * 100) + "%";
   }
-  // Line above the list: which roles the Role Matcher picked, and how many jobs the Experience filter hides
+  function goneJobs(s) {
+    const ids = new Set(jobs.map((j) => j.id));
+    return Object.entries(status).filter(([id, x]) => x.s === s && !ids.has(id))
+      .map(([id, x]) => Object.assign({ id, gone: true, closedAt: closed[id], posted: x.at }, x.job));
+  }
+  // Line above the list: which roles the Role Matcher picked, how many jobs the Experience filter hides,
+  // and how many saved jobs have closed
   function renderNotice() {
     const hidden = tab !== "new" ? [] : jobs.filter((j) => !j.manual && !status[j.id] && !filters.levels.includes(j.lvl) && passesFilters(j, true));
-    const lv = [...new Set(hidden.map((j) => j.lvl))];
-    const what = lv.length === 1 && lv[0] === "Senior" ? "senior " : "";
+    const asks3 = hidden.length && hidden.every((j) => !FRESHER_LEVELS.includes(j.lvl));
+    const shut = tab === "saved" ? goneJobs("saved").filter((j) => j.closedAt).length : 0;
     const parts = [];
+    if (shut) parts.push(`${shut} saved ${shut === 1 ? "job has" : "jobs have"} closed: the company took ${shut === 1 ? "it" : "them"} down. <button type="button" class="link-btn" id="n-closed">Remove closed jobs</button>`);
     if (fromMatcher) parts.push(`Showing <b>${esc(fromMatcher.join(" + "))}</b> jobs from your Role Matcher result. <button type="button" class="link-btn" id="n-roles">Show all roles</button>`);
-    if (hidden.length) parts.push(`${hidden.length} ${what}${hidden.length === 1 ? "job is" : "jobs are"} hidden by the Experience filter. <button type="button" class="link-btn" id="n-levels">Show ${hidden.length === 1 ? "it" : "them"}</button>`);
+    if (hidden.length) parts.push(`${hidden.length} ${hidden.length === 1 ? "job" : "jobs"}${asks3 ? " asking 3+ years" : ""} ${hidden.length === 1 ? "is" : "are"} hidden by the Experience filter. <button type="button" class="link-btn" id="n-levels">Show ${hidden.length === 1 ? "it" : "them"}</button>`);
     $("notice").hidden = !parts.length;
     $("notice").innerHTML = parts.map((p) => `<p>${p}</p>`).join("");
   }
@@ -307,6 +332,7 @@
     else if (b.dataset.region) { filters.regions = toggle(filters.regions, b.dataset.region); changed(); }
     else if (b.dataset.level) { filters.levels = toggle(filters.levels, b.dataset.level); changed(); }
     else if (b.dataset.age !== undefined) { filters.age = +b.dataset.age; changed(); }
+    else if (b.dataset.startups !== undefined) { filters.startups = b.dataset.startups === "1"; changed(); }
     else if (b.dataset.copy) copyText(kit[b.dataset.copy] || "", b);
     else if (b.id === "kit-cancel") { editingKit = false; renderKit(); }
     else if (b.dataset.addOpen) { addOpen = true; renderAdd(); $("add-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
@@ -316,6 +342,7 @@
     else if (b.id === "f-reset") { leaveMatcher(); filters = JSON.parse(JSON.stringify(DEFAULT_FILTERS)); changed(); }
     else if (b.id === "n-roles") { leaveMatcher(); filters.roles = ROLES.slice(); changed(); }
     else if (b.id === "n-levels") { filters.levels = LEVELS.slice(); changed(); }
+    else if (b.id === "n-closed") { goneJobs("saved").filter((j) => j.closedAt).forEach((j) => delete status[j.id]); save("da-status", status); render(); }
     else if (b.id === "g-edit") {
       const v = parseInt(prompt("How many applications a day is your goal?", goal), 10);
       if (v > 0 && v < 500) { goal = v; save("da-goal", goal); render(); }
@@ -338,7 +365,8 @@
   // ---------- start ----------
   renderKit();
   fetch("jobs.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
-    feed = d.jobs || []; mergeJobs();
+    feed = d.jobs || []; closed = d.closed || {}; maxAgeDays = d.maxAgeDays || maxAgeDays;
+    large = new Set((d.companies || []).filter((c) => c.large).map((c) => c.name)); mergeJobs();
     const up = new Date(d.updated), hours = (Date.now() - up) / 36e5;
     const n = (d.companies || []).filter((c) => c.ok).length;
     $("updated").innerHTML = `<span class="dot ${hours > 36 ? "old" : ""}"></span><span>Updated ${esc(up.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · from ${n} companies</span>`;

@@ -20,6 +20,7 @@
     <nav class="nav" aria-label="Main">
       <a href="index.html">Today's jobs</a>
       <a href="match.html">Role Matcher</a>
+      <a href="resume.html">Resume Check</a>
       <a href="companies.html" aria-current="page">Companies</a>
     </nav>
   </div>
@@ -33,8 +34,8 @@
     <h2>Add a company</h2>
     <ol class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
       <li>Open the company's careers page and click a job. Look at the web address:
-        <br><code>job-boards.greenhouse.io/<b>name</b></code> · <code>jobs.lever.co/<b>name</b></code> · <code>jobs.ashbyhq.com/<b>name</b></code> · <code>jobs.smartrecruiters.com/<b>Name</b></code> · <code><b>name</b>.keka.com/careers</code></li>
-      <li>Add one line to <code>data/companies.json</code>, for example <code>{"name": "Acme", "ats": "greenhouse", "slug": "acme"}</code>. The <code>ats</code> is one of <code>greenhouse</code>, <code>lever</code>, <code>ashby</code>, <code>smartrecruiters</code>, <code>keka</code>.</li>
+        <br><code>job-boards.greenhouse.io/<b>name</b></code> · <code>jobs.lever.co/<b>name</b></code> · <code>jobs.ashbyhq.com/<b>name</b></code> · <code>jobs.smartrecruiters.com/<b>Name</b></code> · <code><b>name</b>.keka.com/careers</code> · <code><b>tenant</b>.<b>wd5</b>.myworkdayjobs.com/<b>Site</b></code></li>
+      <li>Add one line to <code>data/companies.json</code>, for example <code>{"name": "Acme", "ats": "greenhouse", "slug": "acme"}</code>. The <code>ats</code> is one of <code>greenhouse</code>, <code>lever</code>, <code>ashby</code>, <code>smartrecruiters</code>, <code>keka</code>, <code>workday</code>. For Workday the slug is the three parts of the address: <code>"tenant/wd5/Site"</code>.</li>
       <li>The next morning's run picks it up (or run <code>node scripts/fetch-jobs.mjs</code> yourself).</li>
     </ol>
   </section>
@@ -49,7 +50,7 @@
 <script>
 (function () {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka" };
+  const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday" };
   fetch("jobs.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => {
     const cos = d.companies || [];
     const ok = cos.filter((c) => c.ok);

@@ -97,6 +97,9 @@ select, .input { width: 100%; height: 40px; border: 1px solid var(--line2); bord
 .empty { border-style: dashed; padding: 40px; text-align: center; color: var(--muted2); }
 .notice { background: var(--blue-soft); border-color: #D3DDFA; padding: 10px 14px; margin-bottom: 10px; font-size: 14px; color: var(--ink2); }
 .notice p { margin: 0; } .notice p + p { margin-top: 4px; }
+.tag.closed { background: #FDECEC; color: #B42318; }
+.tag.exp { background: #FFF7E0; color: #7A4B00; }
+.closed-note { font-size: 13px; font-weight: 600; color: #B42318; padding: 0 6px; }
 .more { display: block; margin: 16px auto 0; }
 
 /* side panel */
@@ -138,6 +141,20 @@ textarea.input { height: auto; min-height: 110px; padding: 8px 10px; resize: ver
 .skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .skill { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #E8F5EC; color: var(--green); }
 .skill.miss { background: var(--soft); color: var(--muted); }
+/* resume check */
+.check-h { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
+.checks { list-style: none; margin: 0; padding: 0; }
+.checks li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+.checks li > div { flex: 1; min-width: 0; }
+.checks .mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.checks li.ok .mark { background: #E8F5EC; color: var(--green); }
+.checks li.part .mark { background: #FFF7E0; color: #7A4B00; }
+.checks li.bad .mark { background: #FDECEC; color: #B42318; }
+.fix-row { border-top: 1px solid var(--line); padding: 12px 0; }
+.fix-row p { margin: 2px 0 8px; font-size: 14px; line-height: 1.5; }
+.fix-row .try { color: var(--green); font-weight: 500; }
+.exp-warn { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: #FFF7E0; color: #7A4B00; font-size: 14px; line-height: 1.5; }
+textarea.jd { width: 100%; min-height: 140px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 th { font-size: 12px; color: var(--muted2); text-transform: uppercase; letter-spacing: .5px; }
