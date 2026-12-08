@@ -76,9 +76,20 @@
   let goal = load("da-goal", 10);
   let tab = "new", query = "", shown = PAGE, editingKit = false;
 
-  // Role Matcher links here with ?roles=Data,AI%20%2F%20ML to pre-pick roles
-  const qsRoles = new URLSearchParams(location.search).get("roles");
-  if (qsRoles) { const r = qsRoles.split(",").filter((x) => ROLES.includes(x)); if (r.length) filters.roles = r; }
+  // Role Matcher links here with ?roles=Data,AI%20%2F%20ML (and &levels=all when only senior jobs exist).
+  // It starts from the default filters, not your saved ones, so the page shows the number the link promised.
+  const qs = new URLSearchParams(location.search);
+  let fromMatcher = null;
+  if (qs.get("roles")) {
+    const r = qs.get("roles").split(",").filter((x) => ROLES.includes(x));
+    if (r.length) {
+      filters = JSON.parse(JSON.stringify(DEFAULT_FILTERS));
+      filters.roles = r;
+      if (qs.get("levels") === "all") filters.levels = LEVELS.slice();
+      fromMatcher = r;
+    }
+  }
+  function leaveMatcher() { fromMatcher = null; history.replaceState(null, "", location.pathname); }
 
   // ---------- helpers ----------
   const dateOf = (j) => new Date(j.posted || j.seen);
@@ -104,12 +115,12 @@
     render();
   }
 
-  function passesFilters(j) {
+  function passesFilters(j, anyLevel = false) {   // anyLevel: ignore the Experience filter (call it directly, not via .filter())
     if (j.manual) return !query || (j.t + " " + j.c).toLowerCase().includes(query);   // your own jobs always show
     if (!filters.roles.includes(j.role)) return false;
     if (!filters.regions.includes(j.region)) return false;
     if (filters.city && j.city !== filters.city) return false;
-    if (!filters.levels.includes(j.lvl)) return false;
+    if (anyLevel !== true && !filters.levels.includes(j.lvl)) return false;
     if (filters.age && ageDays(j) > filters.age) return false;
     if (query) {
       const hay = (j.t + " " + j.c + " " + j.place + " " + j.role).toLowerCase();
@@ -186,7 +197,7 @@
   function changed() { save("da-filters", { regions: filters.regions, city: filters.city, levels: filters.levels, age: filters.age, roles: filters.roles }); shown = PAGE; renderFilters(); render(); }
 
   document.addEventListener("change", (e) => {
-    if (e.target.dataset.role) { filters.roles = toggle(filters.roles, e.target.dataset.role); changed(); }
+    if (e.target.dataset.role) { leaveMatcher(); filters.roles = toggle(filters.roles, e.target.dataset.role); changed(); }
     if (e.target.id === "f-city") { filters.city = e.target.value; changed(); }
   });
 
@@ -215,13 +226,14 @@
   }
 
   function render() {
-    const visible = jobs.filter(passesFilters);
+    const visible = jobs.filter((j) => passesFilters(j));
     const inTab = (j) => (tab === "new" ? !status[j.id] : status[j.id] && status[j.id].s === tab);
     const count = (t) => visible.filter((j) => (t === "new" ? !status[j.id] : status[j.id] && status[j.id].s === t)).length;
     $("tabs").innerHTML = [["new", "New"], ["saved", "Saved"], ["applied", "Applied"], ["skipped", "Skipped"]]
       .map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l} <span>${count(k)}</span></button>`).join("");
 
     const list = visible.filter(inTab);
+    renderNotice();
     // jobs you saved/applied that have since closed are no longer in jobs.json: still list them
     const gone = tab === "new" ? [] : Object.entries(status).filter(([id, x]) => x.s === tab && !jobs.some((j) => j.id === id))
       .map(([id, x]) => Object.assign({ id, role: "Closed or older", lvl: "–", src: "your list", posted: x.at }, x.job));
@@ -242,6 +254,17 @@
     $("g-done").textContent = today;
     $("g-total").textContent = goal;
     $("g-bar").style.width = Math.min(100, (today / goal) * 100) + "%";
+  }
+  // Line above the list: which roles the Role Matcher picked, and how many jobs the Experience filter hides
+  function renderNotice() {
+    const hidden = tab !== "new" ? [] : jobs.filter((j) => !j.manual && !status[j.id] && !filters.levels.includes(j.lvl) && passesFilters(j, true));
+    const lv = [...new Set(hidden.map((j) => j.lvl))];
+    const what = lv.length === 1 && lv[0] === "Senior" ? "senior " : "";
+    const parts = [];
+    if (fromMatcher) parts.push(`Showing <b>${esc(fromMatcher.join(" + "))}</b> jobs from your Role Matcher result. <button type="button" class="link-btn" id="n-roles">Show all roles</button>`);
+    if (hidden.length) parts.push(`${hidden.length} ${what}${hidden.length === 1 ? "job is" : "jobs are"} hidden by the Experience filter. <button type="button" class="link-btn" id="n-levels">Show ${hidden.length === 1 ? "it" : "them"}</button>`);
+    $("notice").hidden = !parts.length;
+    $("notice").innerHTML = parts.map((p) => `<p>${p}</p>`).join("");
   }
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
@@ -290,7 +313,9 @@
     else if (b.id === "add-cancel") { addOpen = false; renderAdd(); }
     else if (b.dataset.del) { if (confirm("Delete this job you added?")) deleteManual(b.dataset.del); }
     else if (b.id === "more") { shown += PAGE; render(); }
-    else if (b.id === "f-reset") { filters = JSON.parse(JSON.stringify(DEFAULT_FILTERS)); changed(); }
+    else if (b.id === "f-reset") { leaveMatcher(); filters = JSON.parse(JSON.stringify(DEFAULT_FILTERS)); changed(); }
+    else if (b.id === "n-roles") { leaveMatcher(); filters.roles = ROLES.slice(); changed(); }
+    else if (b.id === "n-levels") { filters.levels = LEVELS.slice(); changed(); }
     else if (b.id === "g-edit") {
       const v = parseInt(prompt("How many applications a day is your goal?", goal), 10);
       if (v > 0 && v < 500) { goal = v; save("da-goal", goal); render(); }
