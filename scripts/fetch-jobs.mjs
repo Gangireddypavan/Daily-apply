@@ -150,15 +150,18 @@ const FETCHERS = {
   },
   async workday(slug) {
     // slug = "tenant/wdN/site", from the careers address https://tenant.wdN.myworkdayjobs.com/site
-    // Workday gives 20 jobs per request. Big companies list thousands worldwide, so ask for India only.
+    // Workday gives 20 jobs per request. Big companies list thousands worldwide, so ask for India only,
+    // and only for tech job families (Engineering, Technology…) when the site has that filter: Sales, Finance,
+    // Manufacturing and the like are skipped by Workday itself instead of being read page by page.
     const [tenant, wd, site] = slug.split("/");
     const host = `https://${tenant}.${wd}.myworkdayjobs.com`;
     const api = `${host}/wday/cxs/${tenant}/${site}/jobs`;
     await sleep(WORKDAY_GAP_MS);
     const first = await workdayPost(api, { appliedFacets: {}, limit: 20, offset: 0, searchText: "" });
-    const appliedFacets = workdayIndiaFilter(first.facets);
+    const india = workdayIndiaFilter(first.facets);
     const out = [];
-    if (!appliedFacets) return out;                       // no India jobs listed
+    if (!india) return out;                               // no India jobs listed
+    const appliedFacets = { ...india, ...workdayTechFilter(first.facets) };
     let total = Infinity;
     for (let offset = 0; offset < total && offset < WORKDAY_MAX; offset += 20) {
       await sleep(WORKDAY_GAP_MS);
@@ -179,11 +182,13 @@ const FETCHERS = {
   },
 };
 // Workday refuses bursts ("429 Too Many Requests"), so its companies are read one at a time with a pause,
-// and a refused request is tried again after waiting.
-const WORKDAY_GAP_MS = 2000;
-const WORKDAY_MAX = 1000;   // India jobs read per company at most
+// and a refused request is tried again after a short wait. Long waits rarely helped (a run once spent most of
+// its hour waiting), so a company still refusing is skipped: it keeps yesterday's jobs and is tried again tomorrow.
+const WORKDAY_GAP_MS = 1500;
+const WORKDAY_MAX = 600;                 // India tech jobs read per company at most
+const WORKDAY_BUDGET_MS = 15 * 60000;    // all Workday companies together; the rest wait for tomorrow
 async function workdayPost(url, body) {
-  for (const wait of [0, 30000, 90000]) {
+  for (const wait of [0, 8000, 20000]) {
     if (wait) await sleep(wait);
     const r = await fetch(url, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "content-type": "application/json", accept: "application/json", "user-agent": "dailyapply-job-feed" } });
@@ -208,6 +213,19 @@ function workdayIndiaFilter(facets) {
   if (country) return { [country.p]: [country.id] };
   const p = Object.keys(cities).sort((a, b) => cities[b].length - cities[a].length)[0];
   return p ? { [p]: cities[p] } : null;
+}
+// The site's "job family" filter set to its tech families. Kept broad on purpose ("Silicon Hardware Engineering"
+// stays in): each title is still checked by roleOf. A family is left out only when it is plainly not tech.
+// No family filter on the site, or no tech family found: {} (read every India job, as before).
+const WD_TECH = /engineer|software|technolog|\bIT\b|information|data|analytic|research|digital|develop|product|cloud|security|cyber|\bAI\b|machine learning|univ|intern|graduate|student|campus|early career|apprentice/i;
+const WD_NOT_TECH = /sales|marketing|finance|legal|human|people|customer|manufactur|supply|construction|administrat|medical|clinical|quality|risk|banking|commercial|employee|corporate services|contract employee|business develop|program manag|project manag/i;
+function workdayTechFilter(facets) {
+  for (const f of facets || []) {
+    if (!/jobFamilyGroup|jobFamily/i.test(f.facetParameter || "")) continue;
+    const ids = (f.values || []).filter((v) => WD_TECH.test(v.descriptor || "") && !WD_NOT_TECH.test(v.descriptor || "")).map((v) => v.id);
+    if (ids.length) return { [f.facetParameter]: ids };
+  }
+  return {};
 }
 // "Posted Today" / "Posted Yesterday" / "Posted 3 Days Ago" / "Posted 30+ Days Ago"
 function workdayPosted(text = "") {
@@ -245,6 +263,7 @@ async function worker(queue) {
     if (co.large) row.large = true;   // the jobs page's "Startups only" filter hides these
     try {
       if (!FETCHERS[co.ats]) throw new Error("unknown ats " + co.ats);
+      if (co.ats === "workday" && Date.now() - started > WORKDAY_BUDGET_MS) throw new Error("skipped today (Workday time limit)");
       const list = await FETCHERS[co.ats](co.slug);
       row.total = list.length;
       if (list.partial) row.partial = true;
@@ -285,7 +304,11 @@ async function worker(queue) {
       console.log(`  ${co.name} (${co.ats}): ${row.ok ? `${row.total} jobs read, ${row.matched} matching` : "could not read: " + row.error}`);
   }
 }
+// Start the Workday list at a different company each day, so the time limit and refusals don't always hit the same ones
 const workdayQueue = companies.filter((c) => c.ats === "workday");
+const day = Math.floor(now.getTime() / 864e5);
+if (workdayQueue.length) workdayQueue.push(...workdayQueue.splice(0, day % workdayQueue.length));
+const started = Date.now();
 const otherQueue = companies.filter((c) => c.ats !== "workday");
 await Promise.all([worker(workdayQueue), ...Array.from({ length: CONCURRENCY }, () => worker(otherQueue))]);
 
