@@ -31,6 +31,10 @@ jobs:
 
       - name: Collect today's jobs
         run: node scripts/fetch-jobs.mjs
+        env:
+          # Workday is slow to read (it refuses fast readers), so a push skips it and keeps its jobs from the last
+          # full run: the site redeploys in about a minute. The daily run and the "Run workflow" button read it in full.
+          WORKDAY_MINUTES: ${{ github.event_name == 'push' && '0' || '60' }}
 
       - name: Save jobs.json to the repo
         run: |

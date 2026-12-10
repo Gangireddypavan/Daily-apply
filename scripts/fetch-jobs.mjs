@@ -182,13 +182,14 @@ const FETCHERS = {
   },
 };
 // Workday refuses bursts ("429 Too Many Requests"), so its companies are read one at a time with a pause,
-// and a refused request is tried again after a short wait. Long waits rarely helped (a run once spent most of
-// its hour waiting), so a company still refusing is skipped: it keeps yesterday's jobs and is tried again tomorrow.
-const WORKDAY_GAP_MS = 1500;
+// and a refused request is tried again after 30 s and 90 s: shorter waits were tried and Workday answered almost
+// no one. A company still refusing keeps its jobs from the last run and is tried again tomorrow.
+// WORKDAY_MINUTES caps all Workday companies together (default 60); 0 skips Workday (the workflow does that on a push).
+const WORKDAY_GAP_MS = 2000;
 const WORKDAY_MAX = 600;                 // India tech jobs read per company at most
-const WORKDAY_BUDGET_MS = 15 * 60000;    // all Workday companies together; the rest wait for tomorrow
+const WORKDAY_BUDGET_MS = Number(process.env.WORKDAY_MINUTES ?? 60) * 60000;
 async function workdayPost(url, body) {
-  for (const wait of [0, 8000, 20000]) {
+  for (const wait of [0, 30000, 90000]) {
     if (wait) await sleep(wait);
     const r = await fetch(url, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "content-type": "application/json", accept: "application/json", "user-agent": "dailyapply-job-feed" } });
@@ -263,7 +264,8 @@ async function worker(queue) {
     if (co.large) row.large = true;   // the jobs page's "Startups only" filter hides these
     try {
       if (!FETCHERS[co.ats]) throw new Error("unknown ats " + co.ats);
-      if (co.ats === "workday" && Date.now() - started > WORKDAY_BUDGET_MS) throw new Error("skipped today (Workday time limit)");
+      if (co.ats === "workday" && Date.now() - started >= WORKDAY_BUDGET_MS)
+        throw new Error(WORKDAY_BUDGET_MS ? "skipped today (Workday time limit)" : "not read in a quick update (jobs kept from the last full run)");
       const list = await FETCHERS[co.ats](co.slug);
       row.total = list.length;
       if (list.partial) row.partial = true;
