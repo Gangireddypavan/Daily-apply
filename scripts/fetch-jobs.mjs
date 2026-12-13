@@ -317,11 +317,12 @@ async function jobviteDetail(url) {
 // The page carries its job list as JSON (Inertia's data-page attribute). robots.txt allows these pages.
 // Only engineering and science jobs are kept; the rest of the checks (title, place, age) are the same as for any board.
 const YC_ROLES = ["eng", "science"];
-// ycombinator.com answers "429 Too Many Requests" to parallel reading, so pages are read one at a time with a pause,
-// and a refused page is tried again after 20 s and 60 s. If it still refuses, the rest wait until tomorrow
-// (their jobs from the last run are kept). YC_MINUTES caps the time spent on YC pages (default 20).
+// ycombinator.com lets a reader have about 15 pages a minute (tested: a longer pause between pages doesn't raise that),
+// and answers "429 Too Many Requests" past it. So pages are read one at a time, and a refused page is tried again
+// after 20 s and 60 s. If it still refuses, the rest wait until tomorrow (their jobs from the last run are kept).
+// YC_MINUTES caps the time spent on YC pages (default 45: about 650 pages; it runs alongside Workday).
 const YC_GAP_MS = 800;
-const YC_BUDGET_MS = Number(process.env.YC_MINUTES ?? 20) * 60000;
+const YC_BUDGET_MS = Number(process.env.YC_MINUTES ?? 45) * 60000;
 let ycStop = "";
 const YC_LEVEL = { "Any (new grads ok)": "Fresher", "1+ years": "1–2 yrs", "3+ years": "3–4 yrs", "5+ years": "5+ yrs", "6+ years": "5+ yrs", "11+ years": "5+ yrs" };
 const unescapeAttr = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -428,7 +429,10 @@ if (!skip.includes("yc")) try {
   // India offices first, then fully remote, then partly remote: if YC stops answering, the most useful are read
   const rank = (y) => (y.where.includes("india") ? 0 : y.where.includes("remote") ? 1 : y.where.includes("partly") ? 2 : 9);
   const list = (JSON.parse(await readFile(new URL("public/startups.json", ROOT), "utf8")).yc?.companies || []).filter((y) => rank(y) < 9);
-  for (const y of list.sort((a, b) => rank(a) - rank(b))) {
+  // the partly-remote group starts at a different company each day, so a time limit doesn't always miss the same ones
+  const partly = list.filter((y) => rank(y) === 2);
+  if (partly.length) partly.push(...partly.splice(0, Math.floor(Date.now() / 864e5) % partly.length));
+  for (const y of [...list.filter((y) => rank(y) < 2).sort((a, b) => rank(a) - rank(b)), ...partly]) {
     if (names.has(key(y.name))) continue;
     companies.push({ name: y.name, ats: "yc", slug: y.slug, yc: y.batch });
     names.add(key(y.name));

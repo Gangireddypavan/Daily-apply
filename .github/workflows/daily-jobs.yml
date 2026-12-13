@@ -50,7 +50,7 @@ jobs:
           # their jobs from the last full run: the site redeploys in about a minute. The daily run and the
           # "Run workflow" button read them in full (YC's pages run alongside Workday, so they add no extra time).
           WORKDAY_MINUTES: ${{ github.event_name == 'push' && '0' || '60' }}
-          YC_MINUTES: ${{ github.event_name == 'push' && '0' || '20' }}
+          YC_MINUTES: ${{ github.event_name == 'push' && '0' || '45' }}
 
       - name: Save the collected data to the repo
         run: |
