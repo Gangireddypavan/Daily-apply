@@ -1,6 +1,7 @@
 // Daily job collector.
 // Reads data/companies.json, pulls each company's PUBLIC job board (Greenhouse, Lever, Ashby, SmartRecruiters,
-// Keka, Workday), keeps tech roles in India or remote, and writes public/jobs.json for the website.
+// Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS), keeps tech roles in India or remote, and writes
+// public/jobs.json for the website.
 // It also notes which jobs from the last run were taken down by their company ("closed").
 // Run: node scripts/fetch-jobs.mjs   (Node 18+; no packages needed)
 
@@ -180,7 +181,119 @@ const FETCHERS = {
     if (total > WORKDAY_MAX) out.partial = true;         // didn't read them all: don't call missing ones closed
     return out;
   },
+  async workable(slug) {
+    // apply.workable.com/acme: the public "jobs widget" list, descriptions included
+    const d = await getJSON(`https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`);
+    return (d.jobs || []).map((j) => {
+      const locs = (j.locations?.length ? j.locations : [{ city: j.city, region: j.state, country: j.country, countryCode: "" }])
+        .map((l) => [l.city, l.region, l.country].filter(Boolean).join(", "));
+      return {
+        jid: j.shortcode, title: j.title, loc: locs.join("; "), remote: !!j.telecommuting,
+        country: /^india$/i.test(j.country || "") || (j.locations || []).some((l) => l.countryCode === "IN") ? "IN" : "",
+        url: j.url || j.shortlink, posted: j.published_on || j.created_at, text: plain(j.description),
+      };
+    });
+  },
+  async recruitee(slug) {
+    // acme.recruitee.com: public list of open offers, descriptions included
+    const d = await getJSON(`https://${slug}.recruitee.com/api/offers/`);
+    return (d.offers || []).map((j) => ({
+      jid: j.id, title: j.title,
+      loc: (j.locations?.length ? j.locations.map((l) => [l.city, l.state, l.country].filter(Boolean).join(", ")) : [j.location]).filter(Boolean).join("; "),
+      remote: !!j.remote, country: j.country_code === "IN" || (j.locations || []).some((l) => l.country_code === "IN") ? "IN" : "",
+      url: j.careers_url, posted: j.published_at ? String(j.published_at).replace(" UTC", "Z").replace(" ", "T") : j.created_at,
+      text: plain([j.description, j.requirements].filter(Boolean).join("\n")),
+    }));
+  },
+  async jobvite(slug) {
+    // jobs.jobvite.com/acme: no JSON list, so read the search pages (50 jobs each). The list shows no date and
+    // only "2 Locations" for multi-place jobs, so the job's own page (its JobPosting data) is read for a job we
+    // might keep and haven't seen before. Jobs kept yesterday reuse yesterday's place and date.
+    const out = [];
+    for (let p = 0; p < JOBVITE_MAX_PAGES; p++) {
+      const html = await getText(`https://jobs.jobvite.com/${slug}/search?p=${p}`);
+      const rows = [...html.matchAll(/<td class="jv-job-list-name">\s*<a href="\/[^/"]+\/job\/(\w+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<td class="jv-job-list-location">([\s\S]*?)<\/td>/g)];
+      for (const [, jid, rawTitle, rawLoc] of rows) {
+        const title = plain(rawTitle).replace(/\s+/g, " ").trim(), listLoc = plain(rawLoc).replace(/[.\s]+/g, " ").trim();
+        const url = `https://jobs.jobvite.com/${slug}/job/${jid}`;
+        const more = async () => (await jobviteDetail(url)).text;
+        const prev = prevById[jobId({ ats: "jobvite", slug }, jid)];
+        const multi = /^\d+ locations?$/i.test(listLoc);
+        if (prev) { out.push({ jid, title, loc: prev.loc, remote: /^remote/.test(prev.region || ""), url, posted: prev.posted, more }); continue; }
+        if (roleOf(title) && (multi || placeOf(listLoc))) {
+          try { const d = await jobviteDetail(url); out.push({ jid, title, url, ...d, loc: d.loc || listLoc }); continue; } catch { /* use the list */ }
+        }
+        out.push({ jid, title, loc: multi ? "" : listLoc, url, posted: null, more });
+      }
+      if (!/jv-pagination-next/.test(html) || !rows.length) return out;
+    }
+    out.partial = true;                                   // didn't read them all: don't call missing ones closed
+    return out;
+  },
+  async jazzhr(slug) {
+    // acme.applytojob.com/apply: one page with every open job (title + place). No dates are shown.
+    const html = await getText(`https://${slug}.applytojob.com/apply`);
+    return [...html.matchAll(/<li class="list-group-item">[\s\S]*?<a href="(https:\/\/[^"]+\/apply\/(\w+)\/[^"]*)"[^>]*>([\s\S]*?)<\/a>([\s\S]*?)<\/li>\s*<\/ul>/g)]
+      .map(([, url, jid, rawTitle, rest]) => {
+        const loc = plain((rest.match(/fa-map-marker[^>]*><\/i>([^<]*)/) || [])[1]).trim();
+        return { jid, title: plain(rawTitle).trim(), loc, url, posted: null,
+          more: async () => { const t = await getText(url), i = t.indexOf('id="job-description"'); return i < 0 ? "" : plain(t.slice(i, t.indexOf("<footer", i) >>> 0)); } };
+      });
+  },
+  async icims(slug) {
+    // slug = the part before .icims.com, e.g. "careers-acme" for careers-acme.icims.com. Read the search pages.
+    // Places look like "IN-KA-Bangalore" or "US-Remote". No dates are shown.
+    const host = `https://${slug}.icims.com`, out = [];
+    let pages = 1;
+    for (let pr = 0; pr < pages && pr < ICIMS_MAX_PAGES; pr++) {
+      const html = await getText(`${host}/jobs/search?pr=${pr}&in_iframe=1&searchRelation=keyword_all`);
+      pages = +(html.match(/Page\s*\d+\s*of\s*(\d+)/i) || [])[1] || 1;
+      const cards = html.split(/<li class="iCIMS_JobCardItem/).slice(1);
+      for (const c of cards) {
+        const a = c.match(/<a href="(https:\/\/[^"]+\/jobs\/(\d+)\/[^"?]*)[^"]*"[^>]*class="iCIMS_Anchor"[^>]*>[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>/);
+        if (!a) continue;
+        // Each company picks its own card fields: "Job Locations", or "Country" + "Location Name", sometimes "Posted Date"
+        const tidy = (s) => plain(s).replace(/[.\s]+$/, "").replace(/\s+/g, " ").trim();
+        const fields = [...c.matchAll(/iCIMS_JobHeaderField">([\s\S]*?)<\/dt>\s*<dd class="iCIMS_JobHeaderData">([\s\S]*?)<\/dd>/g)].map(([, k, v]) => [tidy(k), tidy(v)]);
+        const places = [tidy((c.match(/Job Locations<\/span>\s*<span[^>]*>([\s\S]*?)<\/span>/) || [])[1]),
+          ...fields.filter(([k]) => /location|city|state|country/i.test(k)).map(([, v]) => v)].filter(Boolean);
+        const loc = places.join(", ");
+        const country = /(^|[|,;]\s*)IN-/.test(loc) || fields.some(([k, v]) => /country/i.test(k) && /^(IN|India)$/i.test(v)) ? "IN" : "";
+        const postedField = (fields.find(([k]) => /posted/i.test(k)) || [])[1], postedAt = postedField && new Date(postedField);
+        out.push({ jid: a[2], title: plain(a[3]).trim(), loc, country, url: a[1], posted: postedAt && !isNaN(postedAt) ? postedAt.toISOString() : null,
+          more: async () => { const t = await getText(a[1] + "?in_iframe=1"), i = t.indexOf("iCIMS_InfoMsg_Job"); return i < 0 ? "" : plain(t.slice(i, i + 30000)); } });
+      }
+      if (!cards.length) break;
+    }
+    if (pages > ICIMS_MAX_PAGES) out.partial = true;
+    return out;
+  },
 };
+const JOBVITE_MAX_PAGES = 40;   // 50 jobs a page
+const ICIMS_MAX_PAGES = 25;     // about 20 jobs a page
+async function getText(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "user-agent": "dailyapply-job-feed" } });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.text();
+}
+// A Jobvite job page carries schema.org JobPosting data: date, every place, description
+async function jobviteDetail(url) {
+  const html = await getText(url);
+  for (const [, block] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)) {
+    let d; try { d = JSON.parse(block); } catch { continue; }
+    d = Array.isArray(d) ? d.find((x) => x["@type"] === "JobPosting") : d;
+    if (d?.["@type"] !== "JobPosting") continue;
+    const places = [].concat(d.jobLocation || []).map((p) => { const a = p.address || {}; return [a.addressLocality, a.addressRegion, a.addressCountry?.name || a.addressCountry].filter(Boolean).join(", "); });
+    return { loc: [...new Set(places)].join("; "), remote: d.jobLocationType === "TELECOMMUTE", posted: d.datePosted || null, text: plain(d.description) };
+  }
+  // Older page template (e.g. Nutanix): no JobPosting data and no date. The line under the title reads
+  // "Team | Bangalore, India | Req.Num.: 123"; the description is its own block.
+  const meta = (html.match(/<p class="jv-job-detail-meta">([\s\S]*?)<\/p>/) || [])[1] || "";
+  const loc = meta.split(/<span class=['"]jv-inline-separator['"]><\/span>/).slice(1).map((s) => plain(s).replace(/\s+/g, " ").trim())
+    .filter((s) => s && !/^req/i.test(s)).join("; ");
+  const i = html.indexOf('<div class="jv-job-detail-description"'), end = html.indexOf("jv-job-detail-bottom", i);
+  return { loc, posted: null, text: i < 0 ? "" : plain(html.slice(i, end > i ? end : i + 30000)) };
+}
 // Workday refuses bursts ("429 Too Many Requests"), so its companies are read one at a time with a pause,
 // and a refused request is tried again after 30 s and 90 s: shorter waits were tried and Workday answered almost
 // no one. A company still refusing keeps its jobs from the last run and is tried again tomorrow.
@@ -234,8 +347,11 @@ function workdayPosted(text = "") {
   return Number.isFinite(days) ? new Date(Date.now() - days * 864e5).toISOString() : null;
 }
 const BOARD_URL = { greenhouse: (s) => `https://job-boards.greenhouse.io/${s}`, lever: (s) => `https://jobs.lever.co/${s}`, ashby: (s) => `https://jobs.ashbyhq.com/${s}`, smartrecruiters: (s) => `https://careers.smartrecruiters.com/${s}`, keka: (s) => `https://${s}.keka.com/careers/`,
-  workday: (s) => { const [t, wd, site] = s.split("/"); return `https://${t}.${wd}.myworkdayjobs.com/${site}`; } };
-const SOURCE = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday" };
+  workday: (s) => { const [t, wd, site] = s.split("/"); return `https://${t}.${wd}.myworkdayjobs.com/${site}`; },
+  workable: (s) => `https://apply.workable.com/${s}/`, recruitee: (s) => `https://${s}.recruitee.com/`, jobvite: (s) => `https://jobs.jobvite.com/${s}/jobs`,
+  jazzhr: (s) => `https://${s}.applytojob.com/apply`, icims: (s) => `https://${s}.icims.com/jobs/search?ss=1` };
+const SOURCE = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday",
+  workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS" };
 
 // ---------- Main ----------
 // SKIP_ATS=workday node scripts/fetch-jobs.mjs   leaves those boards out (handy for a quick local test)
@@ -244,6 +360,7 @@ const companies = JSON.parse(await readFile(COMPANIES_FILE, "utf8")).filter((c) 
 let prevJobs = [], prevClosed = {}, prevRules = 0;
 try { const d = JSON.parse(await readFile(OUT_FILE, "utf8")); prevJobs = d.jobs || []; prevClosed = d.closed || {}; prevRules = d.levelRules || 0; } catch { /* first run */ }
 const previous = Object.fromEntries(prevJobs.map((j) => [j.id, j.seen]));
+const prevById = Object.fromEntries(prevJobs.map((j) => [j.id, j]));
 // A job kept from the last run keeps its level, so a description is fetched only once per job
 const prevLevel = prevRules === LEVEL_RULES ? Object.fromEntries(prevJobs.map((j) => [j.id, { lvl: j.lvl, yrs: j.yrs || "" }])) : {};
 

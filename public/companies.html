@@ -34,8 +34,8 @@
     <h2>Add a company</h2>
     <ol class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
       <li>Open the company's careers page and click a job. Look at the web address:
-        <br><code>job-boards.greenhouse.io/<b>name</b></code> · <code>jobs.lever.co/<b>name</b></code> · <code>jobs.ashbyhq.com/<b>name</b></code> · <code>jobs.smartrecruiters.com/<b>Name</b></code> · <code><b>name</b>.keka.com/careers</code> · <code><b>tenant</b>.<b>wd5</b>.myworkdayjobs.com/<b>Site</b></code></li>
-      <li>Add one line to <code>data/companies.json</code>, for example <code>{"name": "Acme", "ats": "greenhouse", "slug": "acme"}</code>. The <code>ats</code> is one of <code>greenhouse</code>, <code>lever</code>, <code>ashby</code>, <code>smartrecruiters</code>, <code>keka</code>, <code>workday</code>. For Workday the slug is the three parts of the address: <code>"tenant/wd5/Site"</code>.</li>
+        <br><code>job-boards.greenhouse.io/<b>name</b></code> · <code>jobs.lever.co/<b>name</b></code> · <code>jobs.ashbyhq.com/<b>name</b></code> · <code>jobs.smartrecruiters.com/<b>Name</b></code> · <code><b>name</b>.keka.com/careers</code> · <code><b>tenant</b>.<b>wd5</b>.myworkdayjobs.com/<b>Site</b></code> · <code>apply.workable.com/<b>name</b></code> · <code><b>name</b>.recruitee.com</code> · <code>jobs.jobvite.com/<b>name</b></code> · <code><b>name</b>.applytojob.com</code> (JazzHR) · <code><b>careers-name</b>.icims.com</code></li>
+      <li>Add one line to <code>data/companies.json</code>, for example <code>{"name": "Acme", "ats": "greenhouse", "slug": "acme"}</code>. The <code>ats</code> is one of <code>greenhouse</code>, <code>lever</code>, <code>ashby</code>, <code>smartrecruiters</code>, <code>keka</code>, <code>workday</code>, <code>workable</code>, <code>recruitee</code>, <code>jobvite</code>, <code>jazzhr</code>, <code>icims</code>. For Workday the slug is the three parts of the address: <code>"tenant/wd5/Site"</code>. For iCIMS it is everything before <code>.icims.com</code>, for example <code>"careers-acme"</code>.</li>
       <li>The next morning's run picks it up (or run <code>node scripts/fetch-jobs.mjs</code> yourself).</li>
     </ol>
   </section>
@@ -50,7 +50,8 @@
 <script>
 (function () {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday" };
+  const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday",
+    workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS" };
   fetch("jobs.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => {
     const cos = d.companies || [];
     const ok = cos.filter((c) => c.ok);

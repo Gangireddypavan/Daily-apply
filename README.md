@@ -13,7 +13,7 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 | `public/companies.html` | Which companies are checked, and how many matching jobs each has |
 | `public/jobs.json` | The job list (made by the script, refreshed daily) |
 | `data/companies.json` | **The list of companies to check.** Add more here |
-| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday), keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
+| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS), keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
 | `scripts/serve.mjs` | Tiny local web server |
 | `.github/workflows/daily-jobs.yml` | Runs the collector every day at 7:00 AM India time and publishes the site |
 
@@ -63,6 +63,13 @@ Open a company's careers page and click any job. The web address tells you its j
 | `jobs.smartrecruiters.com/Acme/...` | `smartrecruiters` | `Acme` |
 | `acme.keka.com/careers/...` | `keka` | `acme` |
 | `acme.wd5.myworkdayjobs.com/AcmeCareers/...` | `workday` | `acme/wd5/AcmeCareers` |
+| `apply.workable.com/acme/...` | `workable` | `acme` |
+| `acme.recruitee.com/o/...` | `recruitee` | `acme` |
+| `jobs.jobvite.com/acme/job/...` | `jobvite` | `acme` |
+| `acme.applytojob.com/apply/...` (JazzHR) | `jazzhr` | `acme` |
+| `careers-acme.icims.com/jobs/...` | `icims` | `careers-acme` (everything before `.icims.com`) |
+
+JazzHR and iCIMS pages don't show when a job was posted, so their jobs are dated the day DailyApply first sees them. The first run after you add such a company marks all of its jobs as new.
 
 Add a line to `data/companies.json`:
 
@@ -74,7 +81,7 @@ The Companies page shows whether each one could be read.
 
 ## Getting more jobs per day
 
-The list has 211 companies, including Indian startups on Keka, Hyderabad startups (HighRadius, Zenoti, Minfy, Marut Drones, Perceptyne…) and 34 large employers on Workday. Only a handful of jobs are brand-new each day.
+The list has 231 companies, including Indian startups on Keka, Hyderabad startups (HighRadius, Zenoti, Minfy, Marut Drones, Perceptyne…), 34 large employers on Workday, and 20 on Workable, Recruitee, Jobvite, JazzHR and iCIMS (Nutanix, Proximity Works, Barracuda, HealthEdge, Weekday AI…). Only a handful of jobs are brand-new each day.
 
 Companies marked `"large": true` in `data/companies.json` (public companies, or roughly 3,000+ people, and every Workday one) are hidden when you pick **Company → Startups only** on the jobs page. Add that mark to any big company you add. **The more India-hiring startups you add to `data/companies.json`, the more fresh jobs you get every morning.** See "Add more companies" above.
 
