@@ -20,6 +20,8 @@
     <nav class="nav" aria-label="Main">
       <a href="index.html">Today's jobs</a>
       <a href="hyderabad.html">Hyderabad &amp; AP</a>
+      <a href="startups.html">Startups</a>
+      <a href="opensource.html">Open source</a>
       <a href="match.html">Role Matcher</a>
       <a href="resume.html">Resume Check</a>
       <a href="companies.html" aria-current="page">Companies</a>
@@ -52,13 +54,16 @@
 (function () {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ATS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday",
-    workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS" };
+    workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS", yc: "YC jobs page" };
   fetch("jobs.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => {
     const cos = d.companies || [];
-    const ok = cos.filter((c) => c.ok);
-    document.getElementById("sum").textContent = `${cos.length} companies · ${d.jobs.length} jobs match your roles and places right now · last checked ${new Date(d.updated).toLocaleString()}`;
-    document.getElementById("rows").innerHTML = cos.map((c) => `<tr>
-      <td><a href="${esc(c.board)}" target="_blank" rel="noopener">${esc(c.name)}</a>${c.auto ? ` <a class="small" href="hyderabad.html" title="Added automatically: found from funding news">· funded startup</a>` : ""}</td>
+    // YC startups with no matching job today are many (hundreds): counted in the summary, left out of the table
+    const quietYc = cos.filter((c) => c.yc && c.ok && !c.matched).length;
+    const rows = cos.filter((c) => !(c.yc && c.ok && !c.matched));
+    document.getElementById("sum").textContent = `${cos.length} companies · ${d.jobs.length} jobs match your roles and places right now · last checked ${new Date(d.updated).toLocaleString()}`
+      + (quietYc ? ` · ${quietYc} YC startups were read but have no matching job today (they're on the Startups page)` : "");
+    document.getElementById("rows").innerHTML = rows.map((c) => `<tr>
+      <td><a href="${esc(c.board)}" target="_blank" rel="noopener">${esc(c.name)}</a>${c.auto ? ` <a class="small" href="hyderabad.html" title="Added automatically: found from funding news">· funded startup</a>` : ""}${c.yc ? ` <a class="small" href="startups.html" title="A Y Combinator startup, read from its YC jobs page">· YC ${esc(c.yc)}</a>` : ""}</td>
       <td>${esc(ATS[c.ats] || c.ats)}</td>
       <td>${c.ok ? c.total : `<span style="color:#C2410C">couldn't read (${esc(c.error)})</span>`}</td>
       <td><b>${c.matched}</b></td></tr>`).join("");

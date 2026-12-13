@@ -134,6 +134,42 @@ textarea.input { height: auto; min-height: 110px; padding: 8px 10px; resize: ver
 .tag a { color: inherit; }
 .job.is-hidden { opacity: .55; }
 
+/* Open source page: filters · project list · details box */
+.os-cols { display: grid; grid-template-columns: 240px minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.os-cols .filters { max-width: none; }
+.repo { cursor: pointer; align-items: flex-start; }
+.repo[aria-current="true"] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.repo .what { margin: 3px 0 0; color: var(--ink2); font-size: 14px; }
+.repo .org { color: var(--muted2); font-size: 13px; }
+.tag.gfi { background: #E8F5EC; color: var(--green); font-weight: 600; }
+.lang-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.os-side { position: sticky; top: 16px; padding: 20px; }
+.os-side h2 { margin: 0; font-family: var(--head); font-size: 20px; overflow-wrap: anywhere; }
+.os-side .sub { color: var(--muted2); font-size: 13px; margin-top: 2px; }
+.os-side p.desc { margin: 12px 0 0; color: var(--ink2); font-size: 14px; }
+.os-side h3 { margin: 18px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted2); text-transform: uppercase; letter-spacing: .6px; }
+.os-side .close { display: none; float: right; }
+.os-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.os-links a { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line2); border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.os-links a:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.issues a { display: block; padding: 8px 10px; border-radius: 9px; background: var(--soft); color: var(--ink); text-decoration: none; font-size: 13px; overflow-wrap: anywhere; }
+.issues a:hover { background: var(--blue-soft); }
+.issues small { display: block; color: var(--muted2); margin-top: 2px; }
+.jobs-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); font-size: 13px; }
+.how { margin: 16px 0 0; padding: 8px 12px; border-left: 3px solid var(--line2); color: var(--muted); font-size: 13px; }
+.logo-av { background: #fff; border: 1px solid var(--line); overflow: hidden; }
+.logo-av img { width: 100%; height: 100%; object-fit: contain; }
+.logo-av:empty::before { content: attr(data-letter); }   /* no logo, or it failed to load: show the first letter */
+/* narrower screens: the details open right under the project you click */
+@media (max-width: 1100px) {
+  .os-cols { grid-template-columns: 220px minmax(0, 1fr); }
+  .os-cols > .os-side { display: none; }
+  .list .os-side { position: static; border-color: var(--blue); }
+  .os-side .close { display: grid; }
+}
+@media (max-width: 760px) { .os-cols { grid-template-columns: 1fr; } }
+
 /* simple pages */
 .page-narrow { max-width: 860px; }
 .drop { display: block; margin-top: 22px; padding: 36px 24px; border: 2px dashed var(--line2); border-radius: 16px; background: var(--card); text-align: center; cursor: pointer; }

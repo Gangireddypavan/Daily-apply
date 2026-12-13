@@ -33,18 +33,30 @@ jobs:
         run: node scripts/fetch-local.mjs
         continue-on-error: true   # if a feed is down, still update the jobs
 
+      - name: Collect hiring startups (YC)
+        run: node scripts/fetch-startups.mjs
+        continue-on-error: true   # if the source is down, keep yesterday's list and still update the jobs
+
+      - name: Collect open-source projects and beginner issues
+        run: node scripts/fetch-opensource.mjs
+        continue-on-error: true   # if GitHub's API is busy, keep yesterday's list and still update the jobs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # GitHub's built-in token for this run: 1,000 API calls an hour instead of 60
+
       - name: Collect today's jobs
         run: node scripts/fetch-jobs.mjs
         env:
-          # Workday is slow to read (it refuses fast readers), so a push skips it and keeps its jobs from the last
-          # full run: the site redeploys in about a minute. The daily run and the "Run workflow" button read it in full.
+          # Workday and YC startup pages are slow to read (both refuse fast readers), so a push skips them and keeps
+          # their jobs from the last full run: the site redeploys in about a minute. The daily run and the
+          # "Run workflow" button read them in full (YC's pages run alongside Workday, so they add no extra time).
           WORKDAY_MINUTES: ${{ github.event_name == 'push' && '0' || '60' }}
+          YC_MINUTES: ${{ github.event_name == 'push' && '0' || '20' }}
 
-      - name: Save jobs.json and local.json to the repo
+      - name: Save the collected data to the repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/jobs.json $(ls public/local.json 2>/dev/null)
+          git add public/jobs.json $(ls public/local.json public/opensource.json public/startups.json 2>/dev/null)
           git diff --cached --quiet || (git commit -m "Daily jobs update" && git push)
 
       - uses: actions/configure-pages@v5

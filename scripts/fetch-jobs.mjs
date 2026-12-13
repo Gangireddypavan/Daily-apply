@@ -1,7 +1,8 @@
 // Daily job collector.
 // Reads data/companies.json, pulls each company's PUBLIC job board (Greenhouse, Lever, Ashby, SmartRecruiters,
 // Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS), keeps tech roles in India or remote, and writes
-// public/jobs.json for the website.
+// public/jobs.json for the website. It also reads the public jobs page of every hiring YC startup with an office in
+// India or remote work (the list comes from public/startups.json, written by scripts/fetch-startups.mjs).
 // It also notes which jobs from the last run were taken down by their company ("closed").
 // Run: node scripts/fetch-jobs.mjs   (Node 18+; no packages needed)
 
@@ -87,6 +88,24 @@ async function getJSON(url) {
   return r.json();
 }
 const FETCHERS = {
+  async yc(slug) {
+    if (!ycStop && Date.now() - started >= YC_BUDGET_MS) ycStop = "skipped today (YC time limit)";
+    if (ycStop) throw new Error(ycStop);
+    let html;
+    for (const wait of [0, 20000, 60000, -1]) {
+      if (wait < 0) { ycStop = "skipped today (YC refused too many requests)"; throw new Error("HTTP 429"); }
+      await sleep(wait || YC_GAP_MS);
+      try { html = await getText(`https://www.ycombinator.com/companies/${encodeURIComponent(slug)}/jobs`); break; }
+      catch (e) { if (!/429/.test(e.message)) throw e; }
+    }
+    const m = html.match(/data-page="([^"]+)"/);
+    const list = m && JSON.parse(unescapeAttr(m[1])).props?.jobPostings;
+    if (!Array.isArray(list)) throw new Error("no job list on the page");
+    return list.filter((j) => YC_ROLES.includes(j.role)).map((j) => ({
+      jid: j.id, title: j.title, ...ycPlace(j.location), url: "https://www.ycombinator.com" + j.url,
+      posted: ycPosted(j.createdAt), hint: YC_LEVEL[j.minExperience] || "",
+    }));
+  },
   async greenhouse(slug) {
     const d = await getJSON(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`);
     // The list has no descriptions (asking for them all is ~3 MB a board), so one is fetched only for a job we keep.
@@ -294,6 +313,40 @@ async function jobviteDetail(url) {
   const i = html.indexOf('<div class="jv-job-detail-description"'), end = html.indexOf("jv-job-detail-bottom", i);
   return { loc, posted: null, text: i < 0 ? "" : plain(html.slice(i, end > i ? end : i + 30000)) };
 }
+// ---------- YC startups: www.ycombinator.com/companies/{slug}/jobs ----------
+// The page carries its job list as JSON (Inertia's data-page attribute). robots.txt allows these pages.
+// Only engineering and science jobs are kept; the rest of the checks (title, place, age) are the same as for any board.
+const YC_ROLES = ["eng", "science"];
+// ycombinator.com answers "429 Too Many Requests" to parallel reading, so pages are read one at a time with a pause,
+// and a refused page is tried again after 20 s and 60 s. If it still refuses, the rest wait until tomorrow
+// (their jobs from the last run are kept). YC_MINUTES caps the time spent on YC pages (default 20).
+const YC_GAP_MS = 800;
+const YC_BUDGET_MS = Number(process.env.YC_MINUTES ?? 20) * 60000;
+let ycStop = "";
+const YC_LEVEL = { "Any (new grads ok)": "Fresher", "1+ years": "1–2 yrs", "3+ years": "3–4 yrs", "5+ years": "5+ yrs", "6+ years": "5+ yrs", "11+ years": "5+ yrs" };
+const unescapeAttr = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+// "Bengaluru, KA, IN / Remote (US)" → "Bengaluru, KA, India": a remote option tied to another country is dropped,
+// "Remote (IN)" counts as remote in India, a bare "Remote" as remote anywhere.
+function ycPlace(loc = "") {
+  let remote = false;
+  const parts = String(loc || "").split(/\s+\/\s+/).map((x) => x.trim()).filter(Boolean).filter((x) => {
+    const m = x.match(/^remote\s*(?:\((.*)\))?$/i);
+    if (!m) return true;
+    if (!m[1] || /\bIN\b|india/i.test(m[1])) { remote = true; return !!m[1]; }
+    return false;
+  });
+  const text = parts.join("; ").replace(/,\s*IN\b/g, ", India").replace(/^IN$/, "India");
+  return { loc: text || (remote ? "Remote" : String(loc || "")), remote, country: /\bIN\b|india/i.test(text) ? "IN" : "" };
+}
+// "30 days", "about 1 month", "5 months", "2 hours" → a date that long ago
+function ycPosted(ago = "") {
+  const m = String(ago || "").match(/(\d+|an?|one)\s+(minute|hour|day|week|month|year)/i);
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+  const ms = { minute: 6e4, hour: 36e5, day: 864e5, week: 6048e5, month: 30 * 864e5, year: 365 * 864e5 }[m[2].toLowerCase()];
+  return new Date(Date.now() - n * ms).toISOString();
+}
+
 // Workday refuses bursts ("429 Too Many Requests"), so its companies are read one at a time with a pause,
 // and a refused request is tried again after 30 s and 90 s: shorter waits were tried and Workday answered almost
 // no one. A company still refusing keeps its jobs from the last run and is tried again tomorrow.
@@ -349,9 +402,10 @@ function workdayPosted(text = "") {
 const BOARD_URL = { greenhouse: (s) => `https://job-boards.greenhouse.io/${s}`, lever: (s) => `https://jobs.lever.co/${s}`, ashby: (s) => `https://jobs.ashbyhq.com/${s}`, smartrecruiters: (s) => `https://careers.smartrecruiters.com/${s}`, keka: (s) => `https://${s}.keka.com/careers/`,
   workday: (s) => { const [t, wd, site] = s.split("/"); return `https://${t}.${wd}.myworkdayjobs.com/${site}`; },
   workable: (s) => `https://apply.workable.com/${s}/`, recruitee: (s) => `https://${s}.recruitee.com/`, jobvite: (s) => `https://jobs.jobvite.com/${s}/jobs`,
-  jazzhr: (s) => `https://${s}.applytojob.com/apply`, icims: (s) => `https://${s}.icims.com/jobs/search?ss=1` };
+  jazzhr: (s) => `https://${s}.applytojob.com/apply`, icims: (s) => `https://${s}.icims.com/jobs/search?ss=1`,
+  yc: (s) => `https://www.ycombinator.com/companies/${s}/jobs` };
 const SOURCE = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", keka: "Keka", workday: "Workday",
-  workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS" };
+  workable: "Workable", recruitee: "Recruitee", jobvite: "Jobvite", jazzhr: "JazzHR", icims: "iCIMS", yc: "YC" };
 
 // ---------- Main ----------
 // SKIP_ATS=workday node scripts/fetch-jobs.mjs   leaves those boards out (handy for a quick local test)
@@ -366,6 +420,20 @@ try {
     have.add(`${s.board.ats}:${s.board.slug}`.toLowerCase());
   }
 } catch { /* no local.json yet */ }
+// Hiring YC startups with an office in India or remote work (public/startups.json). A company already in
+// data/companies.json is read from its own board instead.
+if (!skip.includes("yc")) try {
+  const key = (n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const names = new Set(companies.map((c) => key(c.name)));
+  // India offices first, then fully remote, then partly remote: if YC stops answering, the most useful are read
+  const rank = (y) => (y.where.includes("india") ? 0 : y.where.includes("remote") ? 1 : y.where.includes("partly") ? 2 : 9);
+  const list = (JSON.parse(await readFile(new URL("public/startups.json", ROOT), "utf8")).yc?.companies || []).filter((y) => rank(y) < 9);
+  for (const y of list.sort((a, b) => rank(a) - rank(b))) {
+    if (names.has(key(y.name))) continue;
+    companies.push({ name: y.name, ats: "yc", slug: y.slug, yc: y.batch });
+    names.add(key(y.name));
+  }
+} catch { /* no startups.json yet */ }
 let prevJobs = [], prevClosed = {}, prevRules = 0;
 try { const d = JSON.parse(await readFile(OUT_FILE, "utf8")); prevJobs = d.jobs || []; prevClosed = d.closed || {}; prevRules = d.levelRules || 0; } catch { /* first run */ }
 const previous = Object.fromEntries(prevJobs.map((j) => [j.id, j.seen]));
@@ -388,6 +456,7 @@ async function worker(queue) {
     const co = queue.shift();
     const row = { name: co.name, ats: co.ats, slug: co.slug, board: BOARD_URL[co.ats]?.(co.slug), total: 0, matched: 0, ok: true };
     if (co.large) row.large = true;   // the jobs page's "Startups only" filter hides these
+    if (co.yc) row.yc = co.yc;        // a YC startup (its batch), read from its YC jobs page
     if (co.auto) row.auto = true;     // found from funding news (Hyderabad & AP page), not in data/companies.json
     try {
       if (!FETCHERS[co.ats]) throw new Error("unknown ats " + co.ats);
@@ -438,8 +507,9 @@ const workdayQueue = companies.filter((c) => c.ats === "workday");
 const day = Math.floor(now.getTime() / 864e5);
 if (workdayQueue.length) workdayQueue.push(...workdayQueue.splice(0, day % workdayQueue.length));
 const started = Date.now();
-const otherQueue = companies.filter((c) => c.ats !== "workday");
-await Promise.all([worker(workdayQueue), ...Array.from({ length: CONCURRENCY }, () => worker(otherQueue))]);
+const ycQueue = companies.filter((c) => c.ats === "yc");
+const otherQueue = companies.filter((c) => c.ats !== "workday" && c.ats !== "yc");
+await Promise.all([worker(workdayQueue), ...Array.from({ length: CONCURRENCY }, () => worker(otherQueue)), worker(ycQueue)]);
 
 // ---------- Closed jobs ----------
 // A job from the last run that is no longer on its company's board today was taken down: it's closed.

@@ -72,6 +72,7 @@
   let closed = {};                              // { jobId: ISO date } jobs the company took down (from jobs.json)
   let maxAgeDays = 90;
   let large = new Set();                        // names of large companies (public or ~3,000+ people), from jobs.json
+  let ycBatch = new Map();                      // YC startup name → its batch ("Summer 2025"), from jobs.json
   let manual = load("da-manual", []);           // jobs you added yourself (from Naukri, Internshala…)
   let jobs = [];                                // feed + manual
   const mergeJobs = () => { jobs = manual.concat(feed); };
@@ -232,7 +233,7 @@
     const tags = j.gone
       ? (j.closedAt ? `<span class="tag closed">Closed by the company ${esc(new Date(j.closedAt).toLocaleDateString())}</span>`
         : `<span class="tag">No longer in today's list (may be older than ${maxAgeDays} days)</span>`) + `<span class="tag">${st === "applied" ? "applied" : "saved"} ${ago(j)}</span>`
-      : `<span class="tag role">${esc(j.role)}</span><span class="tag ${j.manual ? "mine" : FRESHER_LEVELS.includes(j.lvl) ? "" : "exp"}">${esc(levelTag(j))}</span><span class="tag">${j.manual ? "added " + ago(j) : ago(j)} · via ${esc(j.src)}</span>`;
+      : (ycBatch.has(j.c) ? `<span class="tag today" title="A Y Combinator startup">YC ${esc(ycBatch.get(j.c))}</span>` : "") + `<span class="tag role">${esc(j.role)}</span><span class="tag ${j.manual ? "mine" : FRESHER_LEVELS.includes(j.lvl) ? "" : "exp"}">${esc(levelTag(j))}</span><span class="tag">${j.manual ? "added " + ago(j) : ago(j)} · via ${esc(j.src)}</span>`;
     return `<article class="card job">
       <div class="av" aria-hidden="true">${esc((j.c || "?").charAt(0).toUpperCase())}</div>
       <div class="job-main">
@@ -366,7 +367,8 @@
   renderKit();
   fetch("jobs.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
     feed = d.jobs || []; closed = d.closed || {}; maxAgeDays = d.maxAgeDays || maxAgeDays;
-    large = new Set((d.companies || []).filter((c) => c.large).map((c) => c.name)); mergeJobs();
+    large = new Set((d.companies || []).filter((c) => c.large).map((c) => c.name));
+    ycBatch = new Map((d.companies || []).filter((c) => c.yc).map((c) => [c.name, c.yc])); mergeJobs();
     const up = new Date(d.updated), hours = (Date.now() - up) / 36e5;
     const n = (d.companies || []).filter((c) => c.ok).length;
     $("updated").innerHTML = `<span class="dot ${hours > 36 ? "old" : ""}"></span><span>Updated ${esc(up.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · from ${n} companies</span>`;

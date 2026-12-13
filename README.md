@@ -7,6 +7,8 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 | Path | What it does |
 |---|---|
 | `public/index.html` + `app.js` | **Today's jobs.** Filters (role, location, 38 Indian cities, experience: the years each job asks for, read from its description, date), New / Saved / Applied / Skipped tabs, search, Apply links, daily goal, Apply kit (copy your details in one click), CSV export of everything you applied to. Also **Search other job sites** (Naukri, Foundit, Wellfound, Internshala, LinkedIn: one click, set to your role, city and fresher level) and **+ Add a job** to track jobs you found anywhere else |
+| `public/startups.html` + `startups.js` | **Startups.** Two tabs. **YC startups:** every Y Combinator company hiring right now (about 1,500), with filters for where (India, fully or partly remote, USA, Europe), team size, YC batch and industry, and a details box per company with what it does and links to its YC jobs page, website and YC profile. **Recently funded:** startups in India and worldwide that announced a pre-seed to Series B round in the last 90 days, with the news and links to find their careers page |
+| `public/opensource.html` + `opensource.js` | **Open source.** India and Global tabs: projects that welcome new contributors, filters by language, and a side box per project with what it does, its links (GitHub, website, how to contribute, beginner issues), its newest beginner issues and, for Indian companies we track, their open jobs |
 | `public/hyderabad.html` + `hyderabad.js` | **Hyderabad & AP.** Two tabs. **Walk-in drives** in Hyderabad, the rest of Telangana and Andhra Pradesh (IT / Non-IT / job melas, the drive dates, a Hide button). **Funded startups** in Telangana and Andhra Pradesh that just raised money (round, amount, news link) and their open jobs when they have a public job board |
 | `public/match.html` + `match.js` | **Role Matcher.** Drop your CV (PDF/DOCX) and get your 2 best-fit role types. The CV is read **in your browser** and never uploaded |
 | `public/resume.html` + `resume.js` | **Resume Check.** Drop your CV for a score out of 100 (what hiring systems can read, bullet strength, skills), bullets to rewrite, an optional job-description match %, and a ready-made AI review prompt to copy. Rules are based on the MIT-licensed [ResumeSkills](https://github.com/Paramchoudhary/ResumeSkills) checklists. Read **in your browser**, never uploaded |
@@ -14,10 +16,12 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 | `public/companies.html` | Which companies are checked, and how many matching jobs each has |
 | `public/jobs.json` | The job list (made by the script, refreshed daily) |
 | `data/companies.json` | **The list of companies to check.** Add more here |
-| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS), keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
+| `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS) and the YC jobs page of each hiring YC startup with an office in India or remote work, keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
 | `scripts/fetch-local.mjs` | The Hyderabad & AP collector (see below). Writes `public/local.json` |
+| `scripts/fetch-startups.mjs` | The startups collector. Reads the public copy of YC's company directory ([yc-oss](https://github.com/yc-oss/api), refreshed daily), keeps the companies that are hiring, and reads funding headlines (see below). Writes `public/startups.json`; keeps yesterday's data if a source is down. Shares its headline reader `scripts/lib/news.mjs` with the Hyderabad & AP collector |
+| `scripts/fetch-opensource.mjs` | The open-source collector (see below). Writes `public/opensource.json`; its India list is `data/opensource.json` |
 | `scripts/serve.mjs` | Tiny local web server |
-| `.github/workflows/daily-jobs.yml` | Runs both collectors every day at 7:00 AM India time and publishes the site |
+| `.github/workflows/daily-jobs.yml` | Runs the collectors every day at 7:00 AM India time and publishes the site |
 
 Your Saved / Applied lists, filters and Apply kit are stored in **your browser only** (localStorage). Use the same browser each time, or download the CSV from the Applied tab as a backup.
 
@@ -28,11 +32,13 @@ You need [Node.js](https://nodejs.org) 18 or newer.
 ```powershell
 cd D:\Extension\dailyapply
 node scripts/fetch-local.mjs
+node scripts/fetch-startups.mjs
+node scripts/fetch-opensource.mjs
 node scripts/fetch-jobs.mjs
 node scripts/serve.mjs
 ```
 
-Then open http://localhost:8080. Run the first two commands again any time you want fresh data.
+Then open http://localhost:8080. Run the first four commands again any time you want fresh data.
 
 ## How the Hyderabad & AP page is collected
 
@@ -45,6 +51,25 @@ Then open http://localhost:8080. Run the first two commands again any time you w
 Not collected: **Naukri** (its robots.txt blocks all bots), **Indeed** (refuses bots), **LinkedIn and Instagram** (need a login; their terms forbid automated reading). Telegram channels can be read, but in testing they had almost no Hyderabad walk-ins, so they're left out.
 
 Walk-in posts come from blogs and news, not from the companies: confirm the date and venue before you travel. A real walk-in never asks you to pay.
+
+## How YC startup jobs reach Today's jobs
+
+`scripts/fetch-jobs.mjs` takes the hiring YC startups from `public/startups.json` that have an office in India or allow remote work (about 770), and reads each one's public jobs page on ycombinator.com, one at a time (YC refuses faster reading), India offices first. This runs every morning in the daily update and takes about 15 minutes, alongside Workday; a push to the repo skips it and keeps yesterday's YC jobs. It keeps engineering and science jobs, then applies the same checks as every other board: the title must be one of your role types, the place must be in India or remote (a remote job tied to another country, like "Remote (US)", doesn't count), and the job must be under 90 days old. The experience level comes from the minimum experience YC shows. These jobs carry a green **YC** tag with the company's batch. Apply needs a free YC Work at a Startup account. A startup already in `data/companies.json` is read from its own board instead. The Companies page lists only the YC startups with matching jobs today.
+
+## How the Recently funded tab is collected
+
+`scripts/fetch-startups.mjs` reads funding headlines from open news feeds: Google News (international and Indian editions), TechCrunch, Inc42 and YourStory. A headline counts when it names a company and says it raised money ("Acme raises $3M seed round"). Rounds of Series C and later, debt, and anything of $100M or more are left out: this tab is for small companies. A startup counts as **Indian** when an Indian startup-news site reports it, or the headline names India, an Indian city or an amount in rupees. Startups stay listed 90 days after their news. When a startup is also a YC company, its card links to its YC jobs page.
+
+## How the Open source page is collected
+
+`scripts/fetch-opensource.mjs` uses GitHub's public API and writes `public/opensource.json`.
+
+- **India:** the hand-picked list in `data/opensource.json` (one line per project: `{"repo": "owner/name", "org": "Company"}`). A project with no code change in 180 days, or archived, is left out.
+- **Global:** GitHub's own search for the most-starred projects that changed in the last 30 days and have more than 5 beginner issues (top 100; course, tutorial and "awesome" lists are skipped).
+- **For each project:** what it does (its GitHub description, cleaned up), language, stars, last activity, contributing guide, and its 3 newest **beginner issues with activity in the last 6 months and nobody assigned** (labels like "good first issue", "beginner", "easy"). Labels and the contributing guide are looked up again every 14 days.
+- **Jobs:** when an Indian project's company is also in `data/companies.json` (for example Plane or SigNoz), its card shows that company's open jobs.
+
+The daily run passes GitHub's built-in token, so it has 1,000 API calls an hour. Run locally without a token, GitHub allows only 60 an hour: the script reads what it can and keeps the previous data for the rest. With the GitHub CLI signed in: `$env:GITHUB_TOKEN = gh auth token; node scripts/fetch-opensource.mjs`.
 
 ## Put it online, updating itself every morning (free)
 
