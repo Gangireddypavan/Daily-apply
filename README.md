@@ -1,6 +1,33 @@
 # DailyApply
 
-My free daily job feed: fresh **AI / ML, full-stack, web development, data and software developer** jobs in **India and remote**, collected every morning straight from company job boards. No login, no paywall, no server to look after.
+**🔗 Open the site: https://gangireddypavan.github.io/Daily-apply/**
+
+Free, updated every morning at 7:00 AM India time. No login, no ads, no paywall.
+
+## About
+
+DailyApply is a free job feed for freshers and early-career developers in India. Every morning it collects new **AI / ML, full-stack, web, data and software developer** jobs in **India and remote** straight from company career pages, so you see real openings, not reposts.
+
+What you can do on the site:
+
+- **Today's jobs:** new jobs from about 230 company career pages and 700+ YC startups. Filter by role, city and experience. Mark jobs as saved, applied or skipped.
+- **Hyderabad & AP:** walk-in drives and job melas near you, and local startups that just raised money.
+- **Startups:** YC startups hiring now, and startups in India and worldwide that were recently funded. Small teams are easier to get into.
+- **Open source:** Indian and global projects with beginner-friendly issues, to build your GitHub profile.
+- **Role Matcher and Resume Check:** upload your CV to find the 2 role types that fit you best, get a resume score out of 100 with fixes, and match it against a job description. Your CV is read in your browser and never uploaded.
+
+Your saved and applied lists stay in your own browser.
+
+## Deployment
+
+The site is live at **https://gangireddypavan.github.io/Daily-apply/**: share this link with anyone.
+
+- It runs on **GitHub Pages** (free hosting) from this repository.
+- A **GitHub Actions** workflow (`.github/workflows/daily-jobs.yml`) collects fresh data every day at 7:00 AM India time and republishes the site by itself.
+- Any push to `main` also republishes the site in about a minute.
+- To refresh it by hand: **Actions → Daily jobs → Run workflow**.
+
+To set up your own copy, see [Put it online](#put-it-online-updating-itself-every-morning-free) below.
 
 ## What's inside
 
