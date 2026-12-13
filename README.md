@@ -7,6 +7,7 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 | Path | What it does |
 |---|---|
 | `public/index.html` + `app.js` | **Today's jobs.** Filters (role, location, 38 Indian cities, experience: the years each job asks for, read from its description, date), New / Saved / Applied / Skipped tabs, search, Apply links, daily goal, Apply kit (copy your details in one click), CSV export of everything you applied to. Also **Search other job sites** (Naukri, Foundit, Wellfound, Internshala, LinkedIn: one click, set to your role, city and fresher level) and **+ Add a job** to track jobs you found anywhere else |
+| `public/hyderabad.html` + `hyderabad.js` | **Hyderabad & AP.** Two tabs. **Walk-in drives** in Hyderabad, the rest of Telangana and Andhra Pradesh (IT / Non-IT / job melas, the drive dates, a Hide button). **Funded startups** in Telangana and Andhra Pradesh that just raised money (round, amount, news link) and their open jobs when they have a public job board |
 | `public/match.html` + `match.js` | **Role Matcher.** Drop your CV (PDF/DOCX) and get your 2 best-fit role types. The CV is read **in your browser** and never uploaded |
 | `public/resume.html` + `resume.js` | **Resume Check.** Drop your CV for a score out of 100 (what hiring systems can read, bullet strength, skills), bullets to rewrite, an optional job-description match %, and a ready-made AI review prompt to copy. Rules are based on the MIT-licensed [ResumeSkills](https://github.com/Paramchoudhary/ResumeSkills) checklists. Read **in your browser**, never uploaded |
 | `public/cv.js` | Shared by both CV pages: reads PDF/DOCX in the browser and spots skills |
@@ -14,8 +15,9 @@ My free daily job feed: fresh **AI / ML, full-stack, web development, data and s
 | `public/jobs.json` | The job list (made by the script, refreshed daily) |
 | `data/companies.json` | **The list of companies to check.** Add more here |
 | `scripts/fetch-jobs.mjs` | The collector. Reads each company's public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Keka, Workday, Workable, Recruitee, Jobvite, JazzHR, iCIMS), keeps matching roles and places, merges duplicate listings, notes jobs the company took down since yesterday (shown as **Closed** in your Saved / Applied tabs), writes `public/jobs.json` |
+| `scripts/fetch-local.mjs` | The Hyderabad & AP collector (see below). Writes `public/local.json` |
 | `scripts/serve.mjs` | Tiny local web server |
-| `.github/workflows/daily-jobs.yml` | Runs the collector every day at 7:00 AM India time and publishes the site |
+| `.github/workflows/daily-jobs.yml` | Runs both collectors every day at 7:00 AM India time and publishes the site |
 
 Your Saved / Applied lists, filters and Apply kit are stored in **your browser only** (localStorage). Use the same browser each time, or download the CSV from the Applied tab as a backup.
 
@@ -25,11 +27,24 @@ You need [Node.js](https://nodejs.org) 18 or newer.
 
 ```powershell
 cd D:\Extension\dailyapply
+node scripts/fetch-local.mjs
 node scripts/fetch-jobs.mjs
 node scripts/serve.mjs
 ```
 
-Then open http://localhost:8080. Run the first command again any time you want fresh jobs.
+Then open http://localhost:8080. Run the first two commands again any time you want fresh data.
+
+## How the Hyderabad & AP page is collected
+
+`scripts/fetch-local.mjs` reads **open feeds** (RSS, made for apps to read) and keeps just a title, dates and link. Each card links back to the original post. When a freshersnow post's feed entry has no drive date, the script opens that one post to read the date (the site's robots.txt allows this).
+
+- **Walk-in drives:** the walk-in posts of the freshersnow and job4freshers blogs, Telangana Today and Google News (job melas, walk-in drives), and any job titled "walk-in" on the company job boards. Only Hyderabad / Telangana / Andhra Pradesh places are kept, and off-campus (online) drives are left out. The drive dates are read from the post. A drive stays listed until its last day; a post with no date stays 7 days. Copies of the same drive on two blogs are merged.
+- **Funded startups:** funding headlines ("X raises ₹5 crore in seed round") from Google News, Inc42, YourStory and Telangana Today. A startup is kept only when a headline calls it Hyderabad- / Telangana- / AP-based ("Hyderabad startup X", "Vizag-based X"), or two headlines tie it to one place and none says it's based elsewhere. Startups stay listed 180 days.
+- **Their jobs:** for each startup, the script looks for a public job board under its name (Greenhouse, Lever, Ashby, Workable, Recruitee, Keka, JazzHR) that lists at least one job in India. When it finds one, `fetch-jobs.mjs` reads that board every morning too, so its jobs appear in Today's jobs (the Companies page marks it "funded startup"). Check one company yourself: `$env:FIND_BOARD="Acme Labs"; node scripts/fetch-local.mjs`.
+
+Not collected: **Naukri** (its robots.txt blocks all bots), **Indeed** (refuses bots), **LinkedIn and Instagram** (need a login; their terms forbid automated reading). Telegram channels can be read, but in testing they had almost no Hyderabad walk-ins, so they're left out.
+
+Walk-in posts come from blogs and news, not from the companies: confirm the date and venue before you travel. A real walk-in never asks you to pay.
 
 ## Put it online, updating itself every morning (free)
 

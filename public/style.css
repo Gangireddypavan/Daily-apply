@@ -128,6 +128,11 @@ textarea.input { height: auto; min-height: 110px; padding: 8px 10px; resize: ver
 .add-form .full { grid-column: 1 / -1; }
 .add-form .acts-row { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .tag.mine { background: #FFF7E0; color: #7A4B00; }
+/* Hyderabad & AP page */
+.tag.today { background: #E8F5EC; color: var(--green); font-weight: 600; }
+.tag.soon { background: var(--blue-soft); color: var(--blue-dark); font-weight: 500; }
+.tag a { color: inherit; }
+.job.is-hidden { opacity: .55; }
 
 /* simple pages */
 .page-narrow { max-width: 860px; }

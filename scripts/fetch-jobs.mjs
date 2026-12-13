@@ -357,6 +357,15 @@ const SOURCE = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smart
 // SKIP_ATS=workday node scripts/fetch-jobs.mjs   leaves those boards out (handy for a quick local test)
 const skip = (process.env.SKIP_ATS || "").split(",").filter(Boolean);
 const companies = JSON.parse(await readFile(COMPANIES_FILE, "utf8")).filter((c) => !skip.includes(c.ats));
+// Funded Hyderabad / AP startups whose public job board scripts/fetch-local.mjs found (public/local.json) are read too
+try {
+  const have = new Set(companies.map((c) => `${c.ats}:${c.slug}`.toLowerCase()));
+  for (const s of JSON.parse(await readFile(new URL("public/local.json", ROOT), "utf8")).startups || []) {
+    if (!s.board || skip.includes(s.board.ats) || have.has(`${s.board.ats}:${s.board.slug}`.toLowerCase())) continue;
+    companies.push({ name: s.name, ats: s.board.ats, slug: s.board.slug, auto: true });
+    have.add(`${s.board.ats}:${s.board.slug}`.toLowerCase());
+  }
+} catch { /* no local.json yet */ }
 let prevJobs = [], prevClosed = {}, prevRules = 0;
 try { const d = JSON.parse(await readFile(OUT_FILE, "utf8")); prevJobs = d.jobs || []; prevClosed = d.closed || {}; prevRules = d.levelRules || 0; } catch { /* first run */ }
 const previous = Object.fromEntries(prevJobs.map((j) => [j.id, j.seen]));
@@ -379,6 +388,7 @@ async function worker(queue) {
     const co = queue.shift();
     const row = { name: co.name, ats: co.ats, slug: co.slug, board: BOARD_URL[co.ats]?.(co.slug), total: 0, matched: 0, ok: true };
     if (co.large) row.large = true;   // the jobs page's "Startups only" filter hides these
+    if (co.auto) row.auto = true;     // found from funding news (Hyderabad & AP page), not in data/companies.json
     try {
       if (!FETCHERS[co.ats]) throw new Error("unknown ats " + co.ats);
       if (co.ats === "workday" && Date.now() - started >= WORKDAY_BUDGET_MS)
